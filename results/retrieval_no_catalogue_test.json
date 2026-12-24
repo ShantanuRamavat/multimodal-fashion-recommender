@@ -1,0 +1,46 @@
+{
+  "eval_code_sha256": "9b2a7d235a761fed36c363bb8fece1c1d55e0b466b20b456b182e5be3c3d61f8",
+  "config": {
+    "dim": 128,
+    "id_dim": 64,
+    "meta_dim": 16,
+    "hist_len": 20,
+    "id_dropout": 0.25,
+    "temperature": 0.05,
+    "use_image": true,
+    "use_text": false,
+    "use_meta": false,
+    "use_history": true,
+    "use_id": true,
+    "logq": true
+  },
+  "weeks": 26,
+  "epochs": 3.0,
+  "train_seconds": 344.68543910980225,
+  "metrics": {
+    "recall100": {
+      "mean": 0.15187437298076673,
+      "lo": 0.1496576448458612,
+      "hi": 0.15400496064860988,
+      "n": 68984
+    },
+    "recall500": {
+      "mean": 0.3641996271355175,
+      "lo": 0.36131106975055155,
+      "hi": 0.3669991988231784,
+      "n": 68984
+    },
+    "new_item_recall100": {
+      "mean": 0.0006870828425598743,
+      "lo": 0.00023508048684727132,
+      "hi": 0.0012956419316843344,
+      "n": 8490
+    },
+    "new_item_recall500": {
+      "mean": 0.015501796985895924,
+      "lo": 0.013165341578327446,
+      "hi": 0.01827309655401528,
+      "n": 8490
+    }
+  }
+}
