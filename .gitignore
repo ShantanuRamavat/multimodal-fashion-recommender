@@ -1,7 +1,7 @@
 # H&M data is licensed for non-commercial/academic use: never commit it
-data/
-models/
-mlruns/
+/data/
+/models/
+/mlruns/
 *.docx
 *.parquet
 *.npy
