@@ -115,10 +115,13 @@ def main() -> None:
     quantize_dynamic(str(out / "student.onnx"), str(out / "student.int8.onnx"), weight_type=QuantType.QInt8)
     shutil.copyfile(MODELS / "gbm_full.txt", out / "gbm.txt")  # byte copy: LightGBM finds trees by byte offset
     cmp_file = DATA.parent / "results" / "reranker_comparison.json"
-    weight = json.loads(cmp_file.read_text())["versions"]["student"]["blend_weight"] if cmp_file.exists() else 0.5
+    cmp = json.loads(cmp_file.read_text()) if cmp_file.exists() else None
+    weight = cmp["versions"]["student"]["blend_weight"] if cmp else 0.5
+    # Serve the reranker only if it beat the ranker's own order with 95% confidence
+    earned = cmp is None or cmp["all_test_customers"]["student - none"]["map12"]["lo"] > 0
     (out / "meta.json").write_text(json.dumps({"version": a.version, "asof": TEST_START, "hist_len": L,
                                                "seq_len": seq.max_len, "dim": dim, "seq_dim": seq.dim,
-                                               "month": D.season(TEST_START), "blend_weight": weight}))
+                                               "month": D.season(TEST_START), "blend_weight": weight, "rerank": earned}))
     (BUNDLE / "CURRENT").write_text(a.version)
     print(f"bundle {a.version}: {sum(f.stat().st_size for f in out.iterdir()) / 1e6:.0f} MB")
 

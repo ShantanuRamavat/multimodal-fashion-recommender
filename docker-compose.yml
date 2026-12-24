@@ -10,6 +10,7 @@ services:
       REDIS_URL: redis://redis:6379/0
       RERANK_BUDGET_MS: "60"
       ORT_THREADS: "2"
+      RERANK: ${RERANK:-}
       KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:-}
     volumes: ["./data/bundle:/app/bundle:ro"]
     depends_on: { redis: { condition: service_healthy } }

@@ -58,9 +58,30 @@ def ranking() -> str:
     return table(["Ranking, final week", "MAP@12", "NDCG@12", "Catalogue shown"], rows)
 
 
+RERANKERS = [("none", "No reranker"), ("zeroshot", "Language model, not tuned"), ("lora", "Language model, tuned (QLoRA)"),
+             ("student", "Small model distilled from the tuned one"), ("student_labels_only", "Same small model, purchases only")]
+
+
+def reranking() -> str:
+    d = get("reranker_comparison") or {}
+    everyone, rows = d.get("all_test_customers", {}), []
+    for key, label in RERANKERS:
+        v = d.get("versions", {}).get(key)
+        if not v:
+            rows.append([label] + ["not run"] * 6)
+            continue
+        full = everyone.get(f"{key} - none", {}).get("map12")
+        rows.append([label, ci(v["map12"]), ci(v.get("alone", v)["map12"]), f"{v['blend_weight']:.1f}",
+                     ci(full["lift"], 100, 1) + "%" if full else "", f"{v['latency_ms']['p95']:,.1f}", f"${v['usd_per_1k_requests']:.4f}"])
+    head = [f"Reranker, {d.get('versions', {}).get('none', {}).get('customers', 0):,} test customers", "MAP@12", "MAP@12 without the ranker's score",
+            "Weight chosen on validation", "MAP@12 change, all test customers", "p95 ms, one request", "Cost per 1,000 requests"]
+    return (table(head, rows) + f"\n\nCost assumes a cloud GPU at ${d.get('gpu_usd_per_hour_assumed', 0)} per hour, fully used. "
+            "Latency was measured on the 4 GB laptop GPU.")
+
+
 def main() -> None:
     text = ("Square brackets are 95% confidence intervals from resampling customers. "
-            "New items had fewer than 5 purchases before the test week.\n\n" + retrieval() + "\n\n" + ranking() + "\n")
+            "New items had fewer than 5 purchases before the test week.\n\n" + retrieval() + "\n\n" + ranking() + "\n\n" + reranking() + "\n")
     (R / "TABLES.md").write_text(text)
     print(text)
 

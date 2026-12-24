@@ -76,11 +76,14 @@ class MicroBatcher:
 
 
 class Engine:
-    def __init__(self, root: Path, cache=None, rerank_budget_ms: float = 60, threads: int = 2, quantized: bool = True):
+    def __init__(self, root: Path, cache=None, rerank_budget_ms: float = 60, threads: int = 2, quantized: bool = True,
+                 rerank: bool | None = None):
         self.store = OnlineStore(root)
         self.meta = self.store.meta
         self.cache = cache
         self.budget = rerank_budget_ms / 1e3
+        # The bundle says whether the reranker earned its place; the caller can override it, for example to load test it
+        self.use_reranker = self.meta.get("rerank", True) if rerank is None else rerank
         self.gbm = lgb.Booster(model_file=str(Path(root) / "gbm.txt"))
         self.threads = threads
         self.user_net = session(Path(root) / "user_tower.onnx", threads)
@@ -172,6 +175,8 @@ class Engine:
             items, scores = timed("rank", self.rank, c, items, tower)
         except Exception as e:  # noqa: BLE001  popular items are always available
             return self.popular(k, f"{type(e).__name__}: {e}", t)
+        if not self.use_reranker:
+            return Result(items[:k].tolist(), scores[:k].tolist(), "ranker", t, hit)
         try:
             final = timed("rerank", self.rerank, c, items, scores)
             o = np.argsort(-final, kind="stable")[:k]

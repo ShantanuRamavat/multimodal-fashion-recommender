@@ -24,3 +24,13 @@ Square brackets are 95% confidence intervals from resampling customers. New item
 | plus image, text and tower similarity | 0.03721 [0.03619, 0.03821] | 0.05610 [0.05490, 0.05732] | 11.7% |
 | plus sequence transformer (full ranker) | 0.03692 [0.03589, 0.03791] | 0.05554 [0.05432, 0.05673] | 11.8% |
 | Full ranker without guaranteed own products | 0.03496 [0.03400, 0.03600] | 0.05281 [0.05166, 0.05400] | 7.5% |
+
+| Reranker, 2,000 test customers | MAP@12 | MAP@12 without the ranker's score | Weight chosen on validation | MAP@12 change, all test customers | p95 ms, one request | Cost per 1,000 requests |
+| --- | --- | --- | --- | --- | --- | --- |
+| No reranker | 0.0373 [0.0311, 0.0439] | 0.0373 [0.0311, 0.0439] | 0.0 |  | 0.0 | $0.0000 |
+| Language model, not tuned | 0.0373 [0.0311, 0.0439] | 0.0075 [0.0055, 0.0098] | 0.0 |  | 2,370.0 | $0.2507 |
+| Language model, tuned (QLoRA) | 0.0373 [0.0313, 0.0439] | 0.0372 [0.0311, 0.0436] | 0.7 |  | 2,393.4 | $0.2508 |
+| Small model distilled from the tuned one | 0.0369 [0.0307, 0.0435] | 0.0359 [0.0298, 0.0421] | 0.5 | -0.4 [-0.7, -0.1]% | 2.7 | $0.0004 |
+| Same small model, purchases only | 0.0382 [0.0321, 0.0450] | 0.0269 [0.0222, 0.0325] | 0.2 | -0.1 [-0.5, 0.3]% | 2.7 | $0.0004 |
+
+Cost assumes a cloud GPU at $0.526 per hour, fully used. Latency was measured on the 4 GB laptop GPU.

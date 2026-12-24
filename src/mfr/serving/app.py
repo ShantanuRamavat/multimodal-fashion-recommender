@@ -4,7 +4,8 @@
     GET  /batch/{customer}              last nightly batch result, if one was loaded
     GET  /healthz, /readyz, /metrics
 
-Environment: MFR_BUNDLE (bundle root), REDIS_URL, KAFKA_BOOTSTRAP, RERANK_BUDGET_MS, ORT_THREADS
+Environment: MFR_BUNDLE (bundle root), REDIS_URL, KAFKA_BOOTSTRAP, RERANK_BUDGET_MS, ORT_THREADS,
+RERANK (1 or 0, overrides the choice stored in the bundle)
 """
 import json
 import logging
@@ -26,6 +27,7 @@ BUCKETS = (1, 2, 5, 10, 15, 20, 30, 40, 50, 75, 100, 150, 250, 500, 1000)
 LATENCY = Histogram("mfr_request_latency_ms", "End-to-end latency", buckets=BUCKETS)
 STAGE = Histogram("mfr_stage_latency_ms", "Latency per stage", ["stage"], buckets=BUCKETS)
 SOURCE = Counter("mfr_responses_total", "Responses by the stage that produced them", ["source"])
+FALLBACK = Counter("mfr_fallbacks_total", "Responses served by an earlier stage because a later one failed")
 CACHE = Counter("mfr_user_cache_total", "Customer embedding cache", ["result"])
 COVERAGE = Gauge("mfr_catalog_coverage", "Share of the catalog shown since start")
 NEW_SHARE = Gauge("mfr_new_item_share", "Share of shown items with under five earlier purchases")
@@ -85,7 +87,8 @@ def create_app(engine: Engine | None = None) -> FastAPI:
             if (root / "CURRENT").exists():
                 root = root / (root / "CURRENT").read_text().strip()
             app.state.engine = Engine(root, redis_client(os.environ.get("REDIS_URL")),
-                                      float(os.environ.get("RERANK_BUDGET_MS", 60)), int(os.environ.get("ORT_THREADS", 2)))
+                                      float(os.environ.get("RERANK_BUDGET_MS", 60)), int(os.environ.get("ORT_THREADS", 2)),
+                                      rerank={"1": True, "0": False}.get(os.environ.get("RERANK", "")))
         app.state.health = Health(app.state.engine)
         app.state.kafka = producer(os.environ.get("KAFKA_BOOTSTRAP"))
         batch = Path(os.environ.get("MFR_BATCH", "data/batch/recommendations.npz"))
@@ -107,6 +110,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         CACHE.labels("hit" if r.cache_hit else "miss").inc()
         st.health.update(r.items)
         if r.error:
+            FALLBACK.inc()
             log.warning("fallback to %s for customer %s: %s", r.source, customer, r.error)
         if st.kafka is not None:
             now = time.time()

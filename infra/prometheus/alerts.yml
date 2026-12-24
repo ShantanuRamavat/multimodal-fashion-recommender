@@ -6,7 +6,7 @@ groups:
         for: 5m
         annotations: { summary: "p95 latency is above the 100 ms target" }
       - alert: FallbackRate
-        expr: sum(rate(mfr_responses_total{source!="reranker"}[5m])) / sum(rate(mfr_responses_total[5m])) > 0.05
+        expr: sum(rate(mfr_fallbacks_total[5m])) / sum(rate(mfr_responses_total[5m])) > 0.05
         for: 5m
         annotations: { summary: "More than 5% of responses come from a fallback" }
       - alert: PopularityDrift

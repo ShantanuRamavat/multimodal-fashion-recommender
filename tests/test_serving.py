@@ -21,7 +21,7 @@ def bundle():
 def engine(bundle):
     from mfr.serving.engine import Engine
 
-    return Engine(bundle, fakeredis.FakeRedis(), rerank_budget_ms=2000)
+    return Engine(bundle, fakeredis.FakeRedis(), rerank_budget_ms=2000, rerank=True)
 
 
 def test_full_path_and_cache(engine):
@@ -69,6 +69,12 @@ def test_broken_reranker_falls_back_to_ranker(engine):
     engine.batcher.fn = boom
     r = engine.recommend(1)
     assert r.source == "ranker" and "gpu gone" in r.error
+
+
+def test_reranker_switched_off_is_not_a_fallback(engine):
+    engine.use_reranker = False
+    r = engine.recommend(1)
+    assert r.source == "ranker" and r.error is None and "rerank" not in r.timings_ms
 
 
 def test_total_failure_returns_popular(engine):
