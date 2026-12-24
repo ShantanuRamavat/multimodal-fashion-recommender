@@ -1,0 +1,94 @@
+{
+  "eval_code_sha256": "9b2a7d235a761fed36c363bb8fece1c1d55e0b466b20b456b182e5be3c3d61f8",
+  "simulated": true,
+  "events": 774287,
+  "stored": 774287,
+  "failed": 0,
+  "producer_events_per_s": 51129.070986830986,
+  "end_to_end_events_per_s": 33369.5981275184,
+  "queries": {
+    "conversion": {
+      "median_ms": 40.632449999975506,
+      "columns": [
+        "arm",
+        "views",
+        "clicks",
+        "purchases",
+        "click_rate",
+        "buy_rate"
+      ],
+      "rows": [
+        [
+          "control",
+          358848.0,
+          24622.0,
+          4048.0,
+          0.06861,
+          0.16441
+        ],
+        [
+          "treatment",
+          361152.0,
+          21923.0,
+          3694.0,
+          0.0607,
+          0.1685
+        ]
+      ]
+    },
+    "coverage": {
+      "median_ms": 40.97484999510925,
+      "columns": [
+        "arm",
+        "items_shown",
+        "coverage"
+      ],
+      "rows": [
+        [
+          "control",
+          9074.0,
+          0.08598
+        ],
+        [
+          "treatment",
+          8058.0,
+          0.07635
+        ]
+      ]
+    },
+    "experiment": {
+      "median_ms": 92.1304000003147,
+      "columns": [
+        "n_treatment",
+        "n_control",
+        "treatment",
+        "control",
+        "diff",
+        "lo",
+        "hi"
+      ],
+      "rows": [
+        [
+          20060.0,
+          19881.0,
+          0.15872382851445663,
+          0.17479000050299281,
+          -0.016066171988536188,
+          -0.02337664347413455,
+          -0.008755700502937825
+        ]
+      ]
+    },
+    "freshness": {
+      "median_ms": 14.452399998845067,
+      "columns": [
+        "quantiles(0.5, 0.95)(dateDiff('millisecond', ts, ingested))"
+      ],
+      "rows": [
+        [
+          "[13486.0, 15069.0]"
+        ]
+      ]
+    }
+  }
+}
