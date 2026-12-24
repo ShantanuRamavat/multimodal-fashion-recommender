@@ -17,8 +17,10 @@ Square brackets are 95% confidence intervals from resampling customers. New item
 | --- | --- | --- | --- |
 | Most popular last week | 0.00875 [0.00830, 0.00920] | 0.01576 [0.01516, 0.01632] | 0.0% |
 | Repurchase, then popular | 0.02477 [0.02387, 0.02566] | 0.03396 [0.03296, 0.03499] | 48.4% |
+| Two-tower score alone | 0.01766 [0.01700, 0.01832] | 0.03053 [0.02968, 0.03137] |  |
+| Sequence transformer alone | 0.01105 [0.01057, 0.01152] | 0.02025 [0.01961, 0.02089] |  |
 | LightGBM, heuristic candidates | 0.03537 [0.03436, 0.03635] | 0.05185 [0.05070, 0.05307] | 12.7% |
-| Same LightGBM features, two-tower + own products | 0.03663 [0.03554, 0.03768] | 0.05434 [0.05318, 0.05563] | 12.7% |
-| plus image, text and tower similarity | 0.03704 [0.03606, 0.03806] | 0.05584 [0.05468, 0.05704] | 11.8% |
-| plus sequence transformer (full ranker) | 0.03693 [0.03590, 0.03796] | 0.05554 [0.05437, 0.05675] | 11.8% |
+| Same LightGBM features, two-tower + own products | 0.03642 [0.03534, 0.03751] | 0.05397 [0.05278, 0.05526] | 12.4% |
+| plus image, text and tower similarity | 0.03721 [0.03619, 0.03821] | 0.05610 [0.05490, 0.05732] | 11.7% |
+| plus sequence transformer (full ranker) | 0.03692 [0.03589, 0.03791] | 0.05554 [0.05432, 0.05673] | 11.8% |
 | Full ranker without guaranteed own products | 0.03496 [0.03400, 0.03600] | 0.05281 [0.05166, 0.05400] | 7.5% |
