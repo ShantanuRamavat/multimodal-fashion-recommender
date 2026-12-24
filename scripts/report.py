@@ -1,0 +1,64 @@
+"""Build results/TABLES.md from the JSON files in results/. Nothing is typed by hand: a missing run shows as "not run".
+
+Usage: python scripts/report.py
+"""
+import json
+from pathlib import Path
+
+R = Path(__file__).resolve().parents[1] / "results"
+
+
+def get(name: str) -> dict | None:
+    f = R / f"{name}.json"
+    return json.loads(f.read_text()) if f.exists() else None
+
+
+def ci(m: dict | None, scale: float = 1, d: int = 4) -> str:
+    if not m:
+        return "not run"
+    return f"{m['mean'] * scale:.{d}f} [{m['lo'] * scale:.{d}f}, {m['hi'] * scale:.{d}f}]"
+
+
+def table(head: list[str], rows: list[list[str]]) -> str:
+    return "\n".join(["| " + " | ".join(r) + " |" for r in [head, ["---"] * len(head), *rows]])
+
+
+RETRIEVAL = [("full", "Full model"), ("no_image", "Without images"), ("no_text", "Without text"),
+             ("no_meta", "Without catalogue fields"), ("no_history", "Without purchase history"),
+             ("no_id", "Without product IDs"), ("no_logq", "Without popularity correction"),
+             ("no_id_dropout", "Without random ID dropout"),
+             ("no_catalogue", "No text, no catalogue fields"), ("extracted", "No text, attributes read from photos")]
+RANKING = [("baseline", "LightGBM on heuristic candidates"), ("tower_gbm", "Two-tower candidates, no similarity score"),
+           ("tower_sim", "plus two-tower similarity (no sequence model)"), ("full", "plus sequence transformer (full ranker)")]
+
+
+def retrieval() -> str:
+    rows = []
+    for key, label in RETRIEVAL:
+        m = (get(f"retrieval_{key}_test") or {}).get("metrics", {})
+        rows.append([label, *(ci(m.get(k)) for k in ("recall100", "recall500", "new_item_recall100", "new_item_recall500"))])
+    return table(["Retrieval, final week", "Recall@100", "Recall@500", "New items recall@100", "New items recall@500"], rows)
+
+
+def ranking() -> str:
+    rows, base = [], get("ranking_baseline_test") or {}
+    for key, label in (("popular", "Most popular last week"), ("repurchase", "Repurchase, then popular")):
+        m = base.get(key, {})
+        cat = m.get("catalog", {})
+        rows.append([label, ci(m.get("map12"), d=5), ci(m.get("ndcg12"), d=5), f"{cat['coverage']:.1%}" if cat else "not run"])
+    for key, label in RANKING:
+        m = (get(f"ranking_{key}_test") or {}).get("metrics", {})
+        cat = m.get("catalog", {})
+        rows.append([label, ci(m.get("map12"), d=5), ci(m.get("ndcg12"), d=5), f"{cat['coverage']:.1%}" if cat else "not run"])
+    return table(["Ranking, final week", "MAP@12", "NDCG@12", "Catalogue shown"], rows)
+
+
+def main() -> None:
+    text = ("Square brackets are 95% confidence intervals from resampling customers. "
+            "New items had fewer than 5 purchases before the test week.\n\n" + retrieval() + "\n\n" + ranking() + "\n")
+    (R / "TABLES.md").write_text(text)
+    print(text)
+
+
+if __name__ == "__main__":
+    main()

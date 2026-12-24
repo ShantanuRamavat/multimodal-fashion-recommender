@@ -2,7 +2,7 @@
 
 Writes L2-normalised float16 matrices aligned with the article index.
 
-Usage: python -m mfr.embeddings.encode [--limit N]
+Usage: python -m mfr.embeddings.encode [--limit N] [--skip-text]
 """
 import argparse
 import time
@@ -12,7 +12,7 @@ import numpy as np
 import torch
 from PIL import Image
 
-from mfr.config import EMB
+from mfr.config import EMB, FP16
 from mfr.data import load
 from mfr.data.images import ImagePack
 
@@ -52,7 +52,8 @@ def _features(out) -> torch.Tensor:
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--limit", type=int)
-    p.add_argument("--batch", type=int, default=256)
+    p.add_argument("--batch", type=int, default=128)
+    p.add_argument("--skip-text", action="store_true", help="keep the existing text.npy")
     a = p.parse_args()
     from transformers import CLIPModel, CLIPTokenizerFast
 
@@ -61,23 +62,29 @@ def main() -> None:
     if a.limit:
         arts = arts.head(a.limit)
     dev = "cuda" if torch.cuda.is_available() else "cpu"
-    model = CLIPModel.from_pretrained(MODEL, torch_dtype=torch.float16 if dev == "cuda" else torch.float32)
+    model = CLIPModel.from_pretrained(MODEL, dtype=torch.float16 if FP16 and dev == "cuda" else torch.float32)
     model = model.to(dev).eval()
     norm = torch.nn.functional.normalize
 
-    tok = CLIPTokenizerFast.from_pretrained(MODEL)
-    texts = [item_text(r) for r in arts.iter_rows(named=True)]
-    out = np.zeros((len(texts), 512), np.float16)
-    t0 = time.time()
-    for i in range(0, len(texts), 512):
-        enc = tok(texts[i:i + 512], padding=True, truncation=True, max_length=77, return_tensors="pt").to(dev)
-        out[i:i + 512] = norm(_features(model.get_text_features(**enc)).float(), dim=-1).cpu().numpy()
-    np.save(EMB / "text.npy", out)
-    print(f"text: {len(texts)} in {time.time() - t0:.0f}s", flush=True)
+    if not a.skip_text:
+        tok = CLIPTokenizerFast.from_pretrained(MODEL)
+        texts = [item_text(r) for r in arts.iter_rows(named=True)]
+        out = np.zeros((len(texts), 512), np.float16)
+        t0 = time.time()
+        order = np.argsort([len(t) for t in texts])[::-1]  # similar lengths together, so little padding is computed
+        for s in range(0, len(texts), 256):
+            rows = order[s:s + 256]
+            enc = tok([texts[i] for i in rows], padding=True, truncation=True, max_length=77, return_tensors="pt").to(dev)
+            out[rows] = norm(_features(model.get_text_features(**enc)).float(), dim=-1).cpu().numpy()
+            if s % 12800 == 0:
+                print(f"text: {s}/{len(texts)} {time.time() - t0:.0f}s", flush=True)
+        np.save(EMB / "text.npy", out)
+        print(f"text: {len(texts)} in {time.time() - t0:.0f}s", flush=True)
 
     pack = ImagePack()
     ids = arts["article_id"].to_list()
-    jobs = [(i, (pack, x)) for i, x in enumerate(ids) if x in pack]
+    # File order: random reads on a hard disk are hundreds of times slower
+    jobs = sorted(((i, (pack, x)) for i, x in enumerate(ids) if x in pack), key=lambda j: pack.offset(j[1][1]))
     img_out = np.zeros((len(ids), 512), np.float16)
     has = np.zeros(len(ids), bool)
     mean = torch.tensor(MEAN, device=dev).view(1, 3, 1, 1)
@@ -99,7 +106,7 @@ def main() -> None:
             idx = [g[0] for g in got]
             img_out[idx] = norm(_features(model.get_image_features(pixel_values=x)).float(), dim=-1).cpu().numpy()
             has[idx] = True
-            if (s // a.batch) % 40 == 0:
+            if (s // a.batch) % 80 == 0:
                 print(f"images: {s + len(chunk)}/{len(jobs)} {(s + len(chunk)) / (time.time() - t0):.0f}/s", flush=True)
     np.save(EMB / "image.npy", img_out)
     np.save(EMB / "has_image.npy", has)

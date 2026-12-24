@@ -10,7 +10,7 @@ import torch
 import torch.nn.functional as F
 from torch import nn
 
-from mfr.config import EMB, MODELS, RANK_START, VAL_START, WINDOWS
+from mfr.config import EMB, FP16, MODELS, RANK_START, VAL_START, WINDOWS
 from mfr.data import load
 from mfr.retrieval.data import META, item_meta
 from mfr.retrieval.train import CAND
@@ -113,7 +113,7 @@ def fit(model: SeqModel, end: int, steps: int, lr: float, seed: int = 0, batch: 
         a = torch.from_numpy(ahead.astype(np.int64)).to(dev)
         target = torch.from_numpy(target.astype(np.int64)).to(dev)
         neg = torch.multinomial(qt.float(), n_neg, replacement=True)
-        with torch.autocast(dev.type, dtype=torch.float16, enabled=dev.type == "cuda"):
+        with torch.autocast(dev.type, dtype=torch.float16, enabled=FP16 and dev.type == "cuda"):
             h = model(s, a)
         h = h[torch.from_numpy(b_idx).to(dev), torch.from_numpy(t_idx).to(dev)].float()
         pos_v, neg_v = model.item(target), model.item(neg)

@@ -51,6 +51,13 @@ services:
       interval: 10s
       timeout: 8s
       retries: 12
+  # The ClickHouse consumer does not recover quickly if it subscribes before the topic exists
+  kafka-topics:
+    profiles: [events]
+    image: apache/kafka:3.9.1
+    entrypoint: ["/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--create", "--if-not-exists",
+                 "--topic", "events", "--partitions", "3", "--replication-factor", "1"]
+    depends_on: { kafka: { condition: service_healthy } }
   clickhouse:
     profiles: [events]
     image: clickhouse/clickhouse-server:25.8-alpine
@@ -59,4 +66,4 @@ services:
     ports: ["127.0.0.1:18123:8123"]
     ulimits: { nofile: { soft: 262144, hard: 262144 } }
     mem_limit: 2g
-    depends_on: { kafka: { condition: service_healthy } }
+    depends_on: { kafka-topics: { condition: service_completed_successfully } }

@@ -17,7 +17,7 @@ from PIL import Image
 
 from mfr.attributes import schema as S
 from mfr.attributes.grammar import Grammar
-from mfr.config import EMB, MODELS
+from mfr.config import EMB, FP16, MODELS
 from mfr.data import load
 from mfr.data.images import ImagePack
 
@@ -41,7 +41,7 @@ class Extractor:
         self.proc.image_processor.do_image_splitting = False
         self.proc.image_processor.size = {"longest_edge": 512}
         self.proc.tokenizer.padding_side = "right" if train else "left"
-        self.dtype = torch.float32 if train else torch.float16
+        self.dtype = torch.float16 if FP16 and not train else torch.float32
         self.model = AutoModelForImageTextToText.from_pretrained(MODEL, dtype=self.dtype).cuda()
         if adapter:
             from peft import PeftModel
@@ -53,6 +53,7 @@ class Extractor:
         self.has = np.load(EMB / "has_image.npy")
         self.ids = self.arts["article_id"].to_numpy()
         self.photos = ImagePack()
+        self.photos.warm()
         self.pool = ThreadPoolExecutor(8)
 
     def rows(self, part: int, n: int | None, seed: int = 0) -> np.ndarray:
@@ -112,7 +113,7 @@ def train(n: int, batch: int, lr: float, epochs: int) -> None:
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.01)
     steps = epochs * (len(rows) // batch)
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps + 1, pct_start=0.05)
-    scaler = torch.amp.GradScaler("cuda")
+    scaler = torch.amp.GradScaler("cuda", enabled=FP16)
     rng = np.random.default_rng(0)
     tok = ex.proc.tokenizer
     marker = tok("Assistant:", add_special_tokens=False)["input_ids"]
@@ -129,7 +130,7 @@ def train(n: int, batch: int, lr: float, epochs: int) -> None:
                 start = max(j for j in range(len(ids) - len(marker)) if ids[j:j + len(marker)] == marker) + len(marker)
                 y[b, :start] = -100
             y[x["attention_mask"] == 0] = -100
-            with torch.autocast("cuda", dtype=torch.float16):
+            with torch.autocast("cuda", dtype=torch.float16, enabled=FP16):
                 loss = model(**x, labels=y).loss
             scaler.scale(loss).backward()
             scaler.unscale_(opt)

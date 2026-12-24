@@ -12,7 +12,7 @@ import time
 import numpy as np
 import torch
 
-from mfr.config import DATA, MODELS
+from mfr.config import DATA, FP16, MODELS
 from mfr.data import load
 from mfr.reranker import data as RD
 from mfr.reranker.prompt import ItemText, build
@@ -30,10 +30,11 @@ class Reranker(torch.nn.Module):
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
         self.tok = AutoTokenizer.from_pretrained(MODEL)
-        kw = {"dtype": torch.float16, "attn_implementation": "sdpa", "device_map": {"": 0}}
+        dtype = torch.float16 if FP16 else torch.float32
+        kw = {"dtype": dtype, "attn_implementation": "sdpa", "device_map": {"": 0}}
         if four_bit:
             kw["quantization_config"] = BitsAndBytesConfig(
-                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16,
+                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=dtype,
                 bnb_4bit_use_double_quant=True)
         lm = AutoModelForCausalLM.from_pretrained(MODEL, **kw)
         yes = self.tok(" yes", add_special_tokens=False)["input_ids"][0]
@@ -84,7 +85,7 @@ def score(model: Reranker, s: RD.RerankSet, budget_s: float | None = None, warmu
     for r, ids, ends in prompts(model, s, text, range(len(s.customers))):
         torch.cuda.synchronize()
         t0 = time.perf_counter()
-        with torch.autocast("cuda", dtype=torch.float16):
+        with torch.autocast("cuda", dtype=torch.float16, enabled=FP16):
             out[r] = model(ids, ends).cpu().numpy()
         lat.append((time.perf_counter() - t0) * 1e3)
         toks.append(len(ids))
@@ -104,7 +105,7 @@ def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1) -> None:
     opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.01)
     steps = epochs * len(s.customers) // accum
     sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps + 1, pct_start=0.1)
-    scaler = torch.amp.GradScaler("cuda")
+    scaler = torch.amp.GradScaler("cuda", enabled=FP16)
     rng = np.random.default_rng(0)
 
     def pick(r):
@@ -125,7 +126,7 @@ def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1) -> None:
             c = s.items[r][idx]
             ids, ends = build(model.tok, text, s.hist_items[r], s.hist_days[r], s.age[r], s.asof, c)
             y = torch.from_numpy(s.labels[r][idx].astype(np.float32)).cuda()
-            with torch.autocast("cuda", dtype=torch.float16):
+            with torch.autocast("cuda", dtype=torch.float16, enabled=FP16):
                 sc = model(ids, ends)
             # Listwise softmax over the candidates, with equal weight on each bought item
             loss = -(torch.log_softmax(sc, 0) * y / y.sum()).sum()
@@ -157,7 +158,6 @@ def main() -> None:
     p.add_argument("--accum", type=int, default=8)
     p.add_argument("--window", default="test")
     p.add_argument("--adapter", action="store_true")
-    p.add_argument("--fp16", action="store_true", help="half precision instead of 4-bit weights")
     p.add_argument("--seed", type=int, default=7)
     p.add_argument("--name")
     a = p.parse_args()
@@ -166,18 +166,12 @@ def main() -> None:
         train(a.n, a.n_cand, a.lr, a.accum)
         return
     if a.cmd == "bench":
-        for four_bit in (True, False):
-            m = Reranker(four_bit=four_bit)
-            r = score(m, RD.get("val", n=25))
-            print({"four_bit": four_bit, "p50_ms": float(np.median(r["latency_ms"])),
-                   "p95_ms": float(np.percentile(r["latency_ms"], 95)), "tokens": float(r["tokens"].mean()),
-                   "mem_gb": torch.cuda.max_memory_allocated() / 1e9}, flush=True)
-            del m
-            torch.cuda.empty_cache()
-            torch.cuda.reset_peak_memory_stats()
+        r = score(Reranker(), RD.get("val", n=25))
+        print({"p50_ms": float(np.median(r["latency_ms"])), "p95_ms": float(np.percentile(r["latency_ms"], 95)),
+               "tokens": float(r["tokens"].mean()), "mem_gb": torch.cuda.max_memory_allocated() / 1e9}, flush=True)
         return
     s = RD.get(a.window, n=a.n, seed=a.seed)
-    r = score(Reranker(adapter=a.adapter, four_bit=not a.fp16), s)
+    r = score(Reranker(adapter=a.adapter, four_bit=True), s)
     name = a.name or f"{'lora' if a.adapter else 'zeroshot'}_{a.window}"
     np.savez(SCORES / f"{name}.npz", customers=s.customers, **r)
     print(name, "p50", np.median(r["latency_ms"]), "p95", np.percentile(r["latency_ms"], 95))

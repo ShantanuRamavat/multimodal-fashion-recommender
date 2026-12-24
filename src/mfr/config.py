@@ -37,6 +37,10 @@ WINDOWS = {
     "test": (TEST_START, TEST_END),
 }
 
+# GTX 16-series cards run half precision 4-5x slower than single precision (measured: 18 against 92 photos/s in CLIP),
+# so models here default to float32. Set MFR_FP16=1 on a GPU where half precision is fast.
+FP16 = os.environ.get("MFR_FP16") == "1"
+
 NEW_ITEM_MAX_PURCHASES = 5  # "new product" = fewer than 5 purchases before the window
 
 
