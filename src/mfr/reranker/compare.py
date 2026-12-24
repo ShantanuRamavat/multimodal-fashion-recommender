@@ -44,11 +44,12 @@ def main() -> None:
 
     nets = {"student": student("student"), "student_labels_only": student("student_labels_only")}
     out, test_vals = {"gpu_usd_per_hour_assumed": GPU_USD_PER_HOUR, "versions": {}}, {}
-    for name in ("none", "zeroshot", "lora", "student", "student_labels_only"):
+    llms = [n for n in ("zeroshot", "lora", "lora_hidden") if (DATA / "reranker" / f"{n}_test.npz").exists()]
+    for name in ("none", *llms, "student", "student_labels_only"):
         m = nets.get(name)
         scores = {}
         for win in ("val", "test"):
-            s, z = load_scores(name if name in ("zeroshot", "lora") else "lora", win)
+            s, z = load_scores(name if name in llms else "lora", win)
             sc = s.scores if name == "none" else ST.predict(m, s, vec) if m else z["scores"]
             scores[win] = (s, sc, z)
         s, sc, _ = scores["val"]
@@ -61,7 +62,7 @@ def main() -> None:
                **{k: frozen.bootstrap_ci(v) for k, v in vals.items()}}
         if name != "none":
             rec["alone"] = {k: frozen.bootstrap_ci(v) for k, v in ap(s, sc).items()}
-        if name in ("zeroshot", "lora"):
+        if name in llms:
             lat = z["latency_ms"]
         elif m:
             lat = ST.latency(m, s, vec, dev)
@@ -85,7 +86,8 @@ def main() -> None:
     for name, v in test_vals.items():
         if name != "none":
             out["versions"][name]["vs_none"] = {k: frozen.paired_diff_ci(v[k], base[k]) for k in v}
-    for a, b in (("lora", "zeroshot"), ("student", "lora"), ("student", "student_labels_only")):
+    pairs = [("lora_hidden", "lora")] if "lora_hidden" in llms else []
+    for a, b in (*pairs, ("lora", "zeroshot"), ("student", "lora"), ("student", "student_labels_only")):
         out[f"{a}_vs_{b}"] = {k: frozen.paired_diff_ci(test_vals[a][k], test_vals[b][k]) for k in base}
     print(save_result("reranker_comparison", out).read_text())
 

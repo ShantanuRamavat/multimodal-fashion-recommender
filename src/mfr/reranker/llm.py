@@ -21,13 +21,14 @@ from mfr.reranker.prompt import ItemText, build
 
 MODEL = "Qwen/Qwen2.5-1.5B-Instruct"  # Apache-2.0
 ADAPTER = MODELS / "reranker_lora"
+HIDDEN = MODELS / "reranker_lora_hidden"  # tuned and scored with the ranker's order hidden
 SCORES = DATA / "reranker"
 
 
 class Reranker(torch.nn.Module):
     """Causal LM that returns logit(yes) - logit(no) at the end of every candidate line."""
 
-    def __init__(self, train: bool = False, adapter: bool = False, four_bit: bool = True):
+    def __init__(self, train: bool = False, adapter: bool = False, four_bit: bool = True, path=ADAPTER):
         super().__init__()
         from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
@@ -54,7 +55,7 @@ class Reranker(torch.nn.Module):
         elif adapter:
             from peft import PeftModel
 
-            lm = PeftModel.from_pretrained(lm, str(ADAPTER))
+            lm = PeftModel.from_pretrained(lm, str(path))
             if not four_bit:
                 lm = lm.merge_and_unload()
                 self.body = lm.model
@@ -113,7 +114,8 @@ def score(model: Reranker, s: RD.RerankSet, part=None, warmup: int = 5, shuffle:
     return {"scores": out, "latency_ms": np.array(lat), "tokens": np.array(toks)}
 
 
-def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1) -> None:
+def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1, hide_order: bool = False) -> None:
+    path = HIDDEN if hide_order else ADAPTER
     s = RD.get("rank_train", n=n, need_positive=True, seed=11)
     text = ItemText.from_articles(load.articles())
     model = Reranker(train=True)
@@ -126,12 +128,16 @@ def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1) -> None:
     rng = np.random.default_rng(0)
 
     def pick(r):
-        """All bought items plus the ranker's hardest negatives, kept in ranker order."""
+        """All bought items plus the ranker's hardest negatives, in ranker order unless it is hidden.
+
+        Shown the ranker's order, the model learns to copy position and ignores the products (see `probe`).
+        """
         pos = np.flatnonzero(s.labels[r])[:n_cand // 2]
         neg = np.flatnonzero(~s.labels[r])
         hard = neg[: n_cand * 2]
         chosen = rng.choice(hard, n_cand - len(pos), replace=False)
-        return np.sort(np.concatenate([pos, chosen]))
+        idx = np.concatenate([pos, chosen])
+        return rng.permutation(idx) if hide_order else np.sort(idx)
 
     model.train()
     t0, run = time.time(), []
@@ -161,9 +167,9 @@ def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1) -> None:
                 print(log[-1], f"mem {torch.cuda.max_memory_allocated() / 1e9:.2f}GB", flush=True)
                 run = []
             if i % 500 == 499:
-                model.lm.save_pretrained(str(ADAPTER))
-    model.lm.save_pretrained(str(ADAPTER))
-    (ADAPTER / "train_log.json").write_text(json.dumps({"n": len(s.customers), "n_cand": n_cand, "lr": lr, "log": log}))
+                model.lm.save_pretrained(str(path))
+    model.lm.save_pretrained(str(path))
+    (path / "train_log.json").write_text(json.dumps({"n": len(s.customers), "n_cand": n_cand, "lr": lr, "log": log}))
 
 
 def rank_corr(score: np.ndarray, order: np.ndarray) -> float:
@@ -207,11 +213,12 @@ def main() -> None:
     p.add_argument("--window", default="test")
     p.add_argument("--adapter", action="store_true")
     p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--hide-order", action="store_true", help="shuffle candidates, so the model has to read the products")
     p.add_argument("--name")
     a = p.parse_args()
     SCORES.mkdir(parents=True, exist_ok=True)
     if a.cmd == "train":
-        train(a.n, a.n_cand, a.lr, a.accum)
+        train(a.n, a.n_cand, a.lr, a.accum, hide_order=a.hide_order)
         return
     if a.cmd == "probe":
         print(save_result("reranker_order_probe", probe()).read_text())
@@ -224,9 +231,9 @@ def main() -> None:
     s = RD.cached(a.window, a.n, a.seed)
     if a.cmd == "prepare":
         return
-    name = a.name or f"{'lora' if a.adapter else 'zeroshot'}_{a.window}"
+    name = a.name or f"{'lora' if a.adapter else 'zeroshot'}{'_hidden' if a.hide_order else ''}_{a.window}"
     part = SCORES / f"{name}.part.npz"
-    r = score(Reranker(adapter=a.adapter, four_bit=True), s, part)
+    r = score(Reranker(adapter=a.adapter, path=HIDDEN if a.hide_order else ADAPTER), s, part, shuffle=a.hide_order)
     np.savez(SCORES / f"{name}.npz", customers=s.customers, **r)
     part.unlink(missing_ok=True)
     print(name, "p50", np.median(r["latency_ms"]), "p95", np.percentile(r["latency_ms"], 95))

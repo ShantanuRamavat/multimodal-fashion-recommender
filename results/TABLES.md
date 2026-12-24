@@ -29,7 +29,8 @@ Square brackets are 95% confidence intervals from resampling customers. New item
 | --- | --- | --- | --- | --- | --- | --- |
 | No reranker | 0.0373 [0.0311, 0.0439] | 0.0373 [0.0311, 0.0439] | 0.0 |  | 0.0 | $0.0000 |
 | Language model, not tuned | 0.0373 [0.0311, 0.0439] | 0.0075 [0.0055, 0.0098] | 0.0 |  | 2,370.0 | $0.2507 |
-| Language model, tuned (QLoRA) | 0.0373 [0.0313, 0.0439] | 0.0372 [0.0311, 0.0436] | 0.7 |  | 2,393.4 | $0.2508 |
+| Tuned (QLoRA), shown the ranker's order | 0.0373 [0.0313, 0.0439] | 0.0372 [0.0311, 0.0436] | 0.7 |  | 2,393.4 | $0.2508 |
+| Tuned (QLoRA), ranker's order hidden | not run | not run | not run | not run | not run | not run |
 | Small model distilled from the tuned one | 0.0369 [0.0307, 0.0435] | 0.0359 [0.0298, 0.0421] | 0.5 | -0.4 [-0.7, -0.1]% | 2.7 | $0.0004 |
 | Same small model, purchases only | 0.0382 [0.0321, 0.0450] | 0.0269 [0.0222, 0.0325] | 0.2 | -0.1 [-0.5, 0.3]% | 2.7 | $0.0004 |
 

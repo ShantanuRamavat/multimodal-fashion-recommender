@@ -58,7 +58,8 @@ def ranking() -> str:
     return table(["Ranking, final week", "MAP@12", "NDCG@12", "Catalogue shown"], rows)
 
 
-RERANKERS = [("none", "No reranker"), ("zeroshot", "Language model, not tuned"), ("lora", "Language model, tuned (QLoRA)"),
+RERANKERS = [("none", "No reranker"), ("zeroshot", "Language model, not tuned"), ("lora", "Tuned (QLoRA), shown the ranker's order"),
+             ("lora_hidden", "Tuned (QLoRA), ranker's order hidden"),
              ("student", "Small model distilled from the tuned one"), ("student_labels_only", "Same small model, purchases only")]
 
 
