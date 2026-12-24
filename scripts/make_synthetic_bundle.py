@@ -25,6 +25,7 @@ def main(out: Path) -> Path:
     from mfr.ranking import gbm, sequence
     from mfr.reranker import data as RD
     from mfr.reranker import student
+    from mfr.retrieval import merge
     from mfr.retrieval import train as RT
     from mfr.retrieval.model import TowerConfig
     from mfr.serving import export
@@ -38,11 +39,12 @@ def main(out: Path) -> Path:
     tr.save("full_B")
     for w in ("rank_train", "val", "test"):
         RT.evaluate(tr, "full", w, export=True)
+    merge.main()
     seq = sequence.build(tr.dev)
     sequence.fit(seq, RANK_START, 20, 1e-3, batch=32, n_pos=256, n_neg=128)
     torch.save(seq.state_dict(), MODELS / "seq_B.pt")
     for w in ("rank_train", "val", "test"):
-        sequence.export(seq, "full", w)
+        sequence.export(seq, "hybrid", w)
     gbm.PARAMS.update(min_data_in_leaf=5, num_leaves=7)
     gbm.train("full", rounds=20)
     model = gbm.lgb.Booster(model_file=str(MODELS / "gbm_full.txt"))

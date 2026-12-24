@@ -42,7 +42,7 @@ def held_out(cust: np.ndarray) -> np.ndarray:
 class Window:
     """Candidates, labels and features for one label window."""
 
-    def __init__(self, window: str, variant: str, source: str = "full"):
+    def __init__(self, window: str, variant: str, source: str = "hybrid"):
         self.start, self.end = WINDOWS[window]
         self.cols = VARIANTS[variant]
         self.truth = load.truth(self.start, self.end)
@@ -94,7 +94,7 @@ class Window:
         return np.concatenate(ids), np.concatenate(scores)
 
 
-def train(variant: str, source: str = "full", rounds: int = 500, tag: str | None = None) -> lgb.Booster:
+def train(variant: str, source: str = "hybrid", rounds: int = 500, tag: str | None = None) -> lgb.Booster:
     cols = VARIANTS[variant]
     t0 = time.time()
     w = Window("rank_train", variant, source)
@@ -119,7 +119,7 @@ def train(variant: str, source: str = "full", rounds: int = 500, tag: str | None
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--variant", required=True, choices=list(VARIANTS))
-    p.add_argument("--source", default="full")
+    p.add_argument("--source", default="hybrid", help="candidate files: hybrid, or full for two-tower only")
     p.add_argument("--tag")
     p.add_argument("--windows", nargs="*", default=["val"])
     p.add_argument("--export", action="store_true", help="save the top 50 for the reranker")

@@ -154,16 +154,24 @@ def score(model: SeqModel, hist, cust: np.ndarray, items: np.ndarray, asof: int,
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--steps", type=int, default=5000)
-    p.add_argument("--source", default="full", help="name of the exported candidate files")
+    p.add_argument("--source", default="hybrid", help="name of the candidate files to score")
+    p.add_argument("--score-only", action="store_true", help="use the saved checkpoints")
     a = p.parse_args()
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     torch.manual_seed(0)
     model = build(dev)
-    fit(model, RANK_START, a.steps, 1e-3)
-    torch.save(model.state_dict(), MODELS / "seq_A.pt")
+
+    def checkpoint(name: str, *args, **kw) -> None:
+        if a.score_only:
+            model.load_state_dict(torch.load(MODELS / name, weights_only=True, map_location="cpu"))
+            model.eval()
+        else:
+            fit(model, *args, **kw)
+            torch.save(model.state_dict(), MODELS / name)
+
+    checkpoint("seq_A.pt", RANK_START, a.steps, 1e-3)
     export(model, a.source, "rank_train")
-    fit(model, VAL_START, max(a.steps // 8, 1), 3e-4, seed=1)
-    torch.save(model.state_dict(), MODELS / "seq_B.pt")
+    checkpoint("seq_B.pt", VAL_START, max(a.steps // 8, 1), 3e-4, seed=1)
     for w in ("val", "test"):
         export(model, a.source, w)
 

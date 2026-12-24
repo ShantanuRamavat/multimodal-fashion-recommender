@@ -12,6 +12,7 @@ import time
 import numpy as np
 import torch
 
+from mfr.baselines.candidates import siblings
 from mfr.baselines.simple import popular
 from mfr.config import DATA, EMB, MODELS, TEST_START, WINDOWS
 from mfr.data import load
@@ -77,7 +78,7 @@ def main() -> None:
     _, new = D.item_state(TEST_START, fs.n_items)
     np.savez(out / "items.npz", item=fs.item, type=fs.type, dept=fs.dept, code=fs.code, age_pop=fs.age_pop,
              popular=popular(TEST_START, 500), image=image, text=text, unit=unit.cpu().numpy(), raw=raw.cpu().numpy(),
-             seq_item=seq_item, is_new=new, article_id=arts["article_id"].to_numpy())
+             seq_item=seq_item, is_new=new, siblings=siblings(TEST_START, fs.n_items, fs.code), article_id=arts["article_id"].to_numpy())
     (out / "display.json").write_text(json.dumps(
         [f"{r[0]} ({r[1]} {r[2]})" for r in arts.select("prod_name", "colour_group_name", "product_type_name").iter_rows()]),
         encoding="utf8")

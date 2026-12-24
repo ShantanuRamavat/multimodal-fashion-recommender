@@ -1,0 +1,51 @@
+{
+  "eval_code_sha256": "9b2a7d235a761fed36c363bb8fece1c1d55e0b466b20b456b182e5be3c3d61f8",
+  "trees": 80,
+  "metrics": {
+    "map12": {
+      "mean": 0.03703547903677597,
+      "lo": 0.03605553267951165,
+      "hi": 0.03805895543339022,
+      "n": 68984
+    },
+    "ndcg12": {
+      "mean": 0.05584169919898073,
+      "lo": 0.05468286015214457,
+      "hi": 0.057044556084819786,
+      "n": 68984
+    },
+    "catalog": {
+      "coverage": 0.11761194595516476,
+      "popularity_percentile": 0.8973182603208671,
+      "gini": 0.9922183605175967
+    },
+    "recall50": {
+      "mean": 0.15797013236759533,
+      "lo": 0.15585578624732724,
+      "hi": 0.16028395108445545,
+      "n": 68984
+    }
+  },
+  "importance": {
+    "x_days_since_code": 0.193,
+    "s_tower_rank": 0.1447,
+    "i_cnt_1d": 0.0841,
+    "s_tower": 0.0657,
+    "x_age_pop": 0.0567,
+    "x_days_since_bought": 0.0537,
+    "s_text_max": 0.0456,
+    "c_days_since_last": 0.0315,
+    "i_trend": 0.0263,
+    "x_code_bought": 0.0238,
+    "s_image_max": 0.0226,
+    "i_days_since_first": 0.0213,
+    "i_cnt_1w": 0.0209,
+    "i_cnt_all": 0.0169,
+    "c_online_share": 0.0164,
+    "i_rebuy": 0.0147,
+    "i_online_share": 0.0145,
+    "i_discount": 0.0141,
+    "i_price": 0.0133,
+    "x_price_ratio": 0.0131
+  }
+}

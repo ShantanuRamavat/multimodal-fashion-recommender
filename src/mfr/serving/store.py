@@ -20,7 +20,7 @@ class OnlineStore(FeatureStore):
         self.age_pop, self.popular = z["age_pop"], z["popular"]
         self.sim = {"image": z["image"], "text": z["text"]}
         self.unit, self.raw, self.seq_item = z["unit"], z["raw"], z["seq_item"]
-        self.is_new = z["is_new"]
+        self.is_new, self.siblings = z["is_new"], z["siblings"]
         self.article_id = z["article_id"]
         self.cust, self.age_bin, self.age_group = c["cust"], c["age_bin"], c["age_group"]
         self.customer_id = c["customer_id"]

@@ -18,6 +18,7 @@ from mfr.ranking.gbm import CAND
 from mfr.sim import response as R
 
 SLOTS = 12
+QUALITY = (0.0, 0.4, -0.5)  # mean hidden appeal: average, main setting, worse than average
 EXPLORE_POS = (5, 9)  # mid-list, so the strongest slots stay with the ranker
 
 
@@ -38,12 +39,20 @@ class World:
         self.is_new = prior < NEW_ITEM_MAX_PURCHASES
         launched = np.flatnonzero(self.is_new & (recent > 0))
         new = rng.choice(launched, min(n_new, len(launched)), replace=False)
-        quality = np.zeros(fs.n_items)
-        quality[new] = rng.normal(0.4, 1.0, len(new))
+        self.noise = np.zeros(fs.n_items)
+        self.noise[new] = rng.normal(0, 1.0, len(new))
+        self.launched = np.zeros(fs.n_items, bool)
+        self.launched[new] = True
         self.pool = np.stack([rng.choice(new, pool, replace=False) for _ in rows])
-        f = lambda it: resp.p_view(fs.build(self.cust, it), it.shape, quality[it])  # noqa: E731
-        self.p_rank, self.p_new = f(self.items), f(self.pool)
-        self.p_prior = resp.p_view(fs.build(self.cust, self.pool), self.pool.shape)  # what the ranker believes
+        f = lambda it: resp.p_view(fs.build(self.cust, it), it.shape)  # noqa: E731
+        self.base_rank, self.p_prior = f(self.items), f(self.pool)  # what the ranker believes
+        self.set_quality(QUALITY[1])
+
+    def set_quality(self, mean: float) -> None:
+        """Hidden appeal of new products, on the log-odds scale. An assumption, so main() also varies it."""
+        q = np.where(self.launched, self.noise + mean, 0)
+        shift = lambda p, it: 1 / (1 + (1 - p) / p * np.exp(-q[it]))  # noqa: E731
+        self.p_rank, self.p_new = shift(self.base_rank, self.items), shift(self.p_prior, self.pool)
 
 
 def thompson_probs(a: np.ndarray, b: np.ndarray, rng, draws: int = 200) -> np.ndarray:
@@ -139,6 +148,13 @@ def main(days: int = 60, per_day: int = 1500, runs: int = 8) -> None:
                      zip(res["ranking"], res["bandit"], strict=True)])
     out["bandit_lift"] = bootstrap_ci(diff)
     out["off_policy"] = off_policy(w)
+    # Exploration only pays if some new products are good. How much does the answer depend on that assumption?
+    out["sensitivity"] = {}
+    for q in (QUALITY[0], QUALITY[2]):
+        w.set_quality(q)
+        d = [simulate(w, True, days, per_day, s)["sales_per_1k"] / simulate(w, False, days, per_day, s)["sales_per_1k"] - 1
+             for s in range(runs // 2)]
+        out["sensitivity"][str(q)] = bootstrap_ci(np.array(d))
     print(save_result("bandit", out).read_text()[:3000])
 
 

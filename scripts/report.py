@@ -28,8 +28,9 @@ RETRIEVAL = [("full", "Full model"), ("no_image", "Without images"), ("no_text",
              ("no_id", "Without product IDs"), ("no_logq", "Without popularity correction"),
              ("no_id_dropout", "Without random ID dropout"),
              ("no_catalogue", "No text, no catalogue fields"), ("extracted", "No text, attributes read from photos")]
-RANKING = [("baseline", "LightGBM on heuristic candidates"), ("tower_gbm", "Two-tower candidates, no similarity score"),
-           ("tower_sim", "plus two-tower similarity (no sequence model)"), ("full", "plus sequence transformer (full ranker)")]
+RANKING = [("baseline", "LightGBM, heuristic candidates"), ("tower_gbm", "Same LightGBM features, two-tower + own products"),
+           ("tower_sim", "plus image, text and tower similarity"), ("full", "plus sequence transformer (full ranker)"),
+           ("tower_only", "Full ranker without guaranteed own products")]
 
 
 def retrieval() -> str:

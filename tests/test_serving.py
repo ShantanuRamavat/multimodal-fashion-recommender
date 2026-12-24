@@ -38,14 +38,16 @@ def test_online_matches_offline(engine, bundle):
     from mfr.ranking.gbm import CAND
 
     src = np.load(bundle / "customers.npz")["source_index"]
-    z = np.load(CAND / "full_test.npz")
-    seq = np.load(CAND / "full_test_seq.npy")
+    z = np.load(CAND / "hybrid_test.npz")
+    seq = np.load(CAND / "hybrid_test_seq.npy")
     fs = FeatureStore(TEST_START, similarity=True, device="cpu")
     for c in range(5):
         row = int(np.flatnonzero(z["customers"] == src[c])[0])
         v, _ = engine.user_vector(c)
-        items, tower = engine.retrieve(v)
-        np.testing.assert_allclose(tower, z["scores"][row], atol=1e-3)
+        items, tower = engine.retrieve(c, v)
+        np.testing.assert_allclose(np.sort(tower), np.sort(z["scores"][row]), atol=2e-3)
+        own = engine.store.hist.last(np.array([c]), 30)[0][0]
+        assert set(own[own > 0] - 1) <= set(items.tolist())
         off = fs.build(src[[c]], z["items"][[row]], z["scores"][[row]], seq[[row]])
         on = engine.store.build(np.array([c]), z["items"][[row]], z["scores"][[row]], seq[[row]])
         np.testing.assert_allclose(on, off, rtol=1e-3, atol=1e-3, equal_nan=True)

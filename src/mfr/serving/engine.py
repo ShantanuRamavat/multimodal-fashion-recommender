@@ -10,6 +10,7 @@ import lightgbm as lgb
 import numpy as np
 import onnxruntime as ort
 
+from mfr.retrieval.merge import add_own, own_products
 from mfr.serving.store import OnlineStore
 
 
@@ -115,11 +116,12 @@ class Engine:
                 pass
         return v, False
 
-    def retrieve(self, v: np.ndarray, k: int = 500) -> tuple[np.ndarray, np.ndarray]:
+    def retrieve(self, c: int, v: np.ndarray, k: int = 500) -> tuple[np.ndarray, np.ndarray]:
         s = self.store.unit @ v
         top = np.argpartition(-s, k)[:k]
         top = top[np.argsort(-s[top], kind="stable")]
-        return top, s[top]
+        own = own_products(self.store.hist, np.array([c]), self.store.siblings)[0]
+        return add_own(top, s[top], own, v, self.store.unit)
 
     def rank(self, c: int, items: np.ndarray, tower: np.ndarray, k: int = 50) -> tuple[np.ndarray, np.ndarray]:
         cust = np.array([c])
@@ -166,7 +168,7 @@ class Engine:
             return self.popular(k, "unknown customer", t)
         try:
             v, hit = timed("user_vector", self.user_vector, c)
-            items, tower = timed("retrieve", self.retrieve, v)
+            items, tower = timed("retrieve", self.retrieve, c, v)
             items, scores = timed("rank", self.rank, c, items, tower)
         except Exception as e:  # noqa: BLE001  popular items are always available
             return self.popular(k, f"{type(e).__name__}: {e}", t)
