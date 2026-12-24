@@ -3,6 +3,7 @@
 Usage:
     python -m mfr.reranker.llm bench                      # tokens/s and latency on this GPU
     python -m mfr.reranker.llm train --n 3000
+    python -m mfr.reranker.llm prepare --window test --n 2000   # optional: saves the sample, so scoring needs less memory
     python -m mfr.reranker.llm score --window test --n 2000 [--adapter]
 """
 import argparse
@@ -100,7 +101,7 @@ def score(model: Reranker, s: RD.RerankSet, part=None, warmup: int = 5) -> dict:
             out[r] = model(ids, ends).cpu().numpy()
         lat.append((time.perf_counter() - t0) * 1e3)
         toks.append(len(ids))
-        if r % 200 == 199:
+        if r % 100 == 99:
             print(f"scored {r + 1}/{len(s.customers)} {time.time() - t_begin:.0f}s", flush=True)
             if part:
                 np.savez(part, customers=s.customers, scores=out, latency_ms=np.array(lat), tokens=np.array(toks))
@@ -162,7 +163,7 @@ def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1) -> None:
 
 def main() -> None:
     p = argparse.ArgumentParser()
-    p.add_argument("cmd", choices=["bench", "train", "score"])
+    p.add_argument("cmd", choices=["bench", "train", "prepare", "score"])
     p.add_argument("--n", type=int, default=2000)
     p.add_argument("--n-cand", type=int, default=24)
     p.add_argument("--lr", type=float, default=2e-4)
@@ -181,7 +182,9 @@ def main() -> None:
         print({"p50_ms": float(np.median(r["latency_ms"])), "p95_ms": float(np.percentile(r["latency_ms"], 95)),
                "tokens": float(r["tokens"].mean()), "mem_gb": torch.cuda.max_memory_allocated() / 1e9}, flush=True)
         return
-    s = RD.get(a.window, n=a.n, seed=a.seed)
+    s = RD.cached(a.window, a.n, a.seed)
+    if a.cmd == "prepare":
+        return
     name = a.name or f"{'lora' if a.adapter else 'zeroshot'}_{a.window}"
     part = SCORES / f"{name}.part.npz"
     r = score(Reranker(adapter=a.adapter, four_bit=True), s, part)

@@ -28,7 +28,7 @@ def ap(s: RD.RerankSet, score: np.ndarray) -> dict[str, np.ndarray]:
 
 def load_scores(name: str, window: str) -> tuple[RD.RerankSet, dict]:
     z = np.load(DATA / "reranker" / f"{name}_{window}.npz")
-    s = RD.get(window, n=len(z["customers"]))
+    s = RD.cached(window, len(z["customers"]))
     assert (s.customers == z["customers"]).all()
     return s, {k: z[k] for k in z.files}
 

@@ -3,7 +3,7 @@ from dataclasses import dataclass
 
 import numpy as np
 
-from mfr.config import WINDOWS
+from mfr.config import DATA, WINDOWS
 from mfr.data import load
 from mfr.ranking.gbm import CAND
 
@@ -49,6 +49,20 @@ def get(window: str, tag: str = "full", n: int | None = None, need_positive: boo
     age = load.customers()["age"].cast(float).to_numpy()[cust[rows]]
     return RerankSet(window, start, cust[rows], items[rows], scores[rows], label[rows], hi, hd, age,
                      subset(truth, cust[rows]))
+
+
+def cached(window: str, n: int, seed: int = 7) -> RerankSet:
+    """`get`, saved to disk. Reading the full purchase history takes gigabytes that a scoring run needs for the model."""
+    f = DATA / "reranker" / f"set_{window}_{n}_{seed}.npz"
+    if not f.exists() or f.stat().st_mtime < (CAND / f"ranked_full_{window}.npz").stat().st_mtime:
+        s = get(window, n=n, seed=seed)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        arrays = {k: v for k, v in vars(s).items() if isinstance(v, np.ndarray)}
+        np.savez(f, **arrays, **{f"truth_{k}": v for k, v in vars(s.truth).items()})
+    z = np.load(f)
+    truth = load.Truth(*(z[f"truth_{k}"] for k in ("customers", "offsets", "items")))
+    return RerankSet(window, WINDOWS[window][0], truth=truth,
+                     **{k: z[k] for k in z.files if not k.startswith("truth_")})
 
 
 def blend(ranker: np.ndarray, llm: np.ndarray, w: float) -> np.ndarray:

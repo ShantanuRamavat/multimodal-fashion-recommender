@@ -108,7 +108,7 @@ def main() -> None:
     p.add_argument("--teacher", default="teacher", help="file under data/reranker with scores for rank_train customers")
     a = p.parse_args()
     z = np.load(DATA / "reranker" / f"{a.teacher}.npz")
-    s = RD.get("rank_train", n=len(z["customers"]), seed=23)
+    s = RD.cached("rank_train", len(z["customers"]), 23)
     assert (s.customers == z["customers"]).all()
     ok = np.isfinite(z["scores"]).all(1)
     vec = content()
