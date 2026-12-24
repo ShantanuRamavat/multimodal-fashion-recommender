@@ -1,6 +1,6 @@
 """The Spark job's features computed with Polars, for tests, CI and small replays.
 
-tests/test_features.py checks both implementations against each other when Spark output is available.
+tests/test_spark_parity.py runs both on the same data and compares every column.
 """
 import polars as pl
 
