@@ -33,7 +33,7 @@ def main(out: Path) -> Path:
         local.build(d)
     MODELS.mkdir(parents=True, exist_ok=True)
     tr = RT.Trainer(TowerConfig(), RANK_START)
-    tr.fit(20, 10, batch=128, extra_neg=128)
+    tr.fit(20, 3, batch=128, extra_neg=128)
     tr.save("full_A")
     tr.save("full_B")
     for w in ("rank_train", "val", "test"):

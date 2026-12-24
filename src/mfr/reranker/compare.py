@@ -36,7 +36,7 @@ def load_scores(name: str, window: str) -> tuple[RD.RerankSet, dict]:
 def main() -> None:
     vec = ST.content()
     m = ST.Student(vec.shape[1])
-    m.load_state_dict(torch.load(MODELS / "student.pt", weights_only=True))
+    m.load_state_dict(torch.load(MODELS / "student.pt", weights_only=True, map_location="cpu"))
     m = m.to("cuda" if torch.cuda.is_available() else "cpu").eval()
     out, test_vals = {"gpu_usd_per_hour_assumed": GPU_USD_PER_HOUR, "versions": {}}, {}
     for name in ("none", "zeroshot", "lora", "student"):

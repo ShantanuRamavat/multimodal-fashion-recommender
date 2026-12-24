@@ -6,6 +6,7 @@ Usage: python -m mfr.serving.export --customers 20000
 """
 import argparse
 import json
+import shutil
 import time
 
 import numpy as np
@@ -68,7 +69,7 @@ def main() -> None:
     tr.restore(f"{a.tower}_B")
     raw, unit = tr.item_matrix(TEST_START)
     seq = sequence.build(tr.dev)
-    seq.load_state_dict(torch.load(MODELS / "seq_B.pt", weights_only=True))
+    seq.load_state_dict(torch.load(MODELS / "seq_B.pt", weights_only=True, map_location="cpu"))
     seq.eval()
     with torch.inference_mode():
         seq_item = torch.cat([seq.item(i) for i in torch.arange(fs.n_items, device=tr.dev).split(8192)]).cpu().numpy()
@@ -104,14 +105,14 @@ def main() -> None:
     onnx(SeqNet(seq), (torch.randn(b, seq.max_len, seq.dim), torch.zeros(b, seq.max_len, dtype=torch.bool),
                        torch.ones(b, seq.max_len, dtype=torch.long)), out / "sequence.onnx", ("vec", "pad", "gap"))
     st = Student(1024)
-    st.load_state_dict(torch.load(MODELS / "student.pt", weights_only=True))
+    st.load_state_dict(torch.load(MODELS / "student.pt", weights_only=True, map_location="cpu"))
     onnx(st, (torch.randn(b, 20, 1024), torch.zeros(b, 20, dtype=torch.bool), torch.ones(b, 20, dtype=torch.long),
               torch.randn(b, 50, 1024), torch.randn(b, 50)), out / "student.onnx",
          ("hist", "hist_pad", "gap", "cand", "ranker_z"))
     from onnxruntime.quantization import QuantType, quantize_dynamic
 
     quantize_dynamic(str(out / "student.onnx"), str(out / "student.int8.onnx"), weight_type=QuantType.QInt8)
-    (out / "gbm.txt").write_text((MODELS / "gbm_full.txt").read_text())
+    shutil.copyfile(MODELS / "gbm_full.txt", out / "gbm.txt")  # byte copy: LightGBM finds trees by byte offset
     cmp_file = DATA.parent / "results" / "reranker_comparison.json"
     weight = json.loads(cmp_file.read_text())["versions"]["student"]["blend_weight"] if cmp_file.exists() else 0.5
     (out / "meta.json").write_text(json.dumps({"version": a.version, "asof": TEST_START, "hist_len": L,

@@ -182,17 +182,19 @@ def check() -> dict:
     same[:] = same[0]  # every score ties: only the index order decides
     i, _ = mfr_topk.TopKIndex(same).search(same[:4], 50)
     ties = bool((i == np.arange(50)).all())
-    items, users = data()
-    i, s = mfr_topk.TopKIndex(items).search(users[:1024], K)
-    ts, ti = (x.cpu().numpy() for x in torch.topk(torch.from_numpy(users[:1024]).cuda() @ torch.from_numpy(items).cuda().T, K, dim=1))
-    overlap = float(np.mean([len(np.intersect1d(a, b)) / K for a, b in zip(i, ti, strict=True)]))
-    out = {"exact_cases": cases, "all_ties_ok": ties, "real_vectors": {
-        "set_overlap_with_torch": overlap, "max_abs_score_difference": float(np.abs(s - ts).max())}}
+    out = {"exact_cases": cases, "all_ties_ok": ties}
+    if (ROOT / "data" / "candidates" / "full_test.npz").exists():
+        items, users = data()
+        i, s = mfr_topk.TopKIndex(items).search(users[:1024], K)
+        ts, ti = (x.cpu().numpy() for x in torch.topk(torch.from_numpy(users[:1024]).cuda() @ torch.from_numpy(items).cuda().T,
+                                                      K, dim=1))
+        overlap = float(np.mean([len(np.intersect1d(a, b)) / K for a, b in zip(i, ti, strict=True)]))
+        out["real_vectors"] = {"set_overlap_with_torch": overlap, "max_abs_score_difference": float(np.abs(s - ts).max())}
     ok = ties and all(all(v for kk, v in c.items() if kk.endswith(("torch", "reference"))) for c in cases)
     out["passed"] = ok
     WORK.mkdir(parents=True, exist_ok=True)
     (WORK / "check.json").write_text(json.dumps(out))
-    print(json.dumps(out["real_vectors"]), "ties", ties, "PASSED" if ok else "FAILED")
+    print(json.dumps(out.get("real_vectors")), "ties", ties, "PASSED" if ok else "FAILED")
     return out
 
 

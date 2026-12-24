@@ -135,7 +135,7 @@ class Trainer:
                    MODELS / f"two_tower_{name}.pt")
 
     def restore(self, name: str) -> None:
-        self.model.load_state_dict(torch.load(MODELS / f"two_tower_{name}.pt", weights_only=True)["state"])
+        self.model.load_state_dict(torch.load(MODELS / f"two_tower_{name}.pt", weights_only=True, map_location="cpu")["state"])
         self.model.eval()
 
 

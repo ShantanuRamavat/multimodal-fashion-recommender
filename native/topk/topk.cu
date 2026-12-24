@@ -77,7 +77,8 @@ __global__ void score_filter(const float4* users, const float4* items, const int
     float ths[4];
     for (int a = 0; a < 4; a++) {
         th[a] = u0 + a < n_users ? theta[u0 + a] : ~0ull;
-        ths[a] = u0 + a < n_users ? (th[a] ? key_score(th[a]) : -INFINITY) : INFINITY;
+        ths[a] = u0 + a < n_users ? (th[a] ? key_score(th[a]) : __uint_as_float(0xff800000u))
+                              : __uint_as_float(0x7f800000u);  // no threshold, or an empty user slot
     }
 
     const int first = blockIdx.y * tiles_per_block, last = min(first + tiles_per_block, total_tiles);

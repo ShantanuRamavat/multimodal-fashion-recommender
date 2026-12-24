@@ -105,7 +105,7 @@ def train(variant: str, source: str = "full", rounds: int = 500, tag: str | None
     dtrain.construct()
     del X, w
     v = Window("val", variant, source)
-    vr = np.random.default_rng(1).choice(len(v.cust), 6000, replace=False)
+    vr = np.random.default_rng(1).choice(len(v.cust), min(6000, len(v.cust)), replace=False)
     Xv, yv, gv = v.training_set(vr, None)
     dval = lgb.Dataset(Xv, yv, group=gv, reference=dtrain)
     model = lgb.train(PARAMS, dtrain, rounds, valid_sets=[dval],
