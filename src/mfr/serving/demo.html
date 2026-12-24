@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fashion recommender demo</title>
+<style>
+  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent); }
+  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
+  form { display: flex; gap: .5rem; flex-wrap: wrap; align-items: end; }
+  input, button { font: inherit; padding: .4rem .7rem; }
+  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
+  td, th { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }
+  td:first-child, th:first-child { width: 2.5rem; }
+  small { opacity: .75; }
+</style>
+<h1>Fashion recommender</h1>
+<p>Pick a customer number to get 12 products. Customers are anonymous rows from H&amp;M's public research dataset. Non-commercial demo.</p>
+<form id="f"><label>Customer<br><input id="c" type="number" min="0" value="7" required></label>
+<button>Recommend</button><button type="button" id="r">Random customer</button></form>
+<p id="s" role="status"></p>
+<table hidden><thead><tr><th>#</th><th>Product</th><th>Article</th></tr></thead><tbody></tbody></table>
+<script>
+const $ = (q) => document.querySelector(q);
+let total = 1000;
+fetch("readyz").then(r => r.json()).then(j => { total = j.customers; $("#c").max = total - 1; });
+async function go() {
+  $("#s").textContent = "Loading…";
+  try {
+    const r = await fetch("recommend/" + $("#c").value);
+    if (!r.ok) throw new Error("The service answered with status " + r.status);
+    const j = await r.json();
+    const st = Object.entries(j.stages_ms).map(([k, v]) => `${k.replace("_", " ")} ${v} ms`).join(", ");
+    $("#s").textContent = `Answered by the ${j.source} in ${j.latency_ms} ms (${st}).`;
+    $("tbody").replaceChildren(...j.items.map((x, i) => {
+      const tr = document.createElement("tr");
+      for (const v of [i + 1, x.name + (x.new_product ? " · new" : ""), x.article_id]) {
+        const td = document.createElement("td"); td.textContent = v; tr.append(td);
+      }
+      return tr;
+    }));
+    $("table").hidden = false;
+  } catch (e) { $("#s").textContent = e.message; }
+}
+$("#f").onsubmit = (e) => { e.preventDefault(); go(); };
+$("#r").onclick = () => { $("#c").value = Math.floor(Math.random() * total); go(); };
+</script>
+</html>

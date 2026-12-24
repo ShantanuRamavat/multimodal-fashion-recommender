@@ -1,0 +1,5 @@
+*
+!src
+!pyproject.toml
+!infra/requirements-serve.txt
+**/__pycache__

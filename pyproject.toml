@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mfr"
+version = "0.1.0"
+description = "Multimodal fashion recommender: two-tower retrieval, sequence ranking and an LLM reranker"
+requires-python = ">=3.11"
+dependencies = ["numpy", "polars", "pyarrow", "lightgbm", "pyyaml", "scikit-learn"]
+
+[project.optional-dependencies]
+serve = ["fastapi", "uvicorn[standard]", "redis", "prometheus-client", "pydantic"]
+train = ["torch", "transformers", "peft", "accelerate", "bitsandbytes", "open_clip_torch", "mlflow", "prefect"]
+events = ["confluent-kafka", "clickhouse-connect"]
+dev = ["pytest", "ruff", "httpx", "fakeredis", "jsonschema"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 110
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501", "E741"]

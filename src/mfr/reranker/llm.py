@@ -1,0 +1,187 @@
+"""Language model reranker: zero-shot scoring, QLoRA tuning and teacher scores for distillation.
+
+Usage:
+    python -m mfr.reranker.llm bench                      # tokens/s and latency on this GPU
+    python -m mfr.reranker.llm train --n 3000
+    python -m mfr.reranker.llm score --window test --n 2000 [--adapter]
+"""
+import argparse
+import json
+import time
+
+import numpy as np
+import torch
+
+from mfr.config import DATA, MODELS
+from mfr.data import load
+from mfr.reranker import data as RD
+from mfr.reranker.prompt import ItemText, build
+
+MODEL = "Qwen/Qwen2.5-1.5B-Instruct"  # Apache-2.0
+ADAPTER = MODELS / "reranker_lora"
+SCORES = DATA / "reranker"
+
+
+class Reranker(torch.nn.Module):
+    """Causal LM that returns logit(yes) - logit(no) at the end of every candidate line."""
+
+    def __init__(self, train: bool = False, adapter: bool = False, four_bit: bool = True):
+        super().__init__()
+        from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
+        self.tok = AutoTokenizer.from_pretrained(MODEL)
+        kw = {"dtype": torch.float16, "attn_implementation": "sdpa", "device_map": {"": 0}}
+        if four_bit:
+            kw["quantization_config"] = BitsAndBytesConfig(
+                load_in_4bit=True, bnb_4bit_quant_type="nf4", bnb_4bit_compute_dtype=torch.float16,
+                bnb_4bit_use_double_quant=True)
+        lm = AutoModelForCausalLM.from_pretrained(MODEL, **kw)
+        yes = self.tok(" yes", add_special_tokens=False)["input_ids"][0]
+        no = self.tok(" no", add_special_tokens=False)["input_ids"][0]
+        w = lm.get_output_embeddings().weight.detach()
+        self.register_buffer("direction", (w[yes].float() - w[no].float()), persistent=False)
+        if train:
+            from peft import LoraConfig, get_peft_model, prepare_model_for_kbit_training
+
+            lm = prepare_model_for_kbit_training(lm, use_gradient_checkpointing=True,
+                                                 gradient_checkpointing_kwargs={"use_reentrant": False})
+            lm = get_peft_model(lm, LoraConfig(r=16, lora_alpha=32, lora_dropout=0.05, task_type="CAUSAL_LM",
+                                               target_modules=["q_proj", "k_proj", "v_proj", "o_proj"]))
+            self.body = lm.base_model.model.model
+        elif adapter:
+            from peft import PeftModel
+
+            lm = PeftModel.from_pretrained(lm, str(ADAPTER))
+            if not four_bit:
+                lm = lm.merge_and_unload()
+                self.body = lm.model
+            else:
+                self.body = lm.base_model.model.model
+        else:
+            self.body = lm.model
+        self.lm = lm
+
+    def forward(self, ids: list[int], ends: list[int]) -> torch.Tensor:
+        x = torch.tensor([ids], device="cuda")
+        h = self.body(input_ids=x, use_cache=False).last_hidden_state[0, ends]
+        return h.float() @ self.direction
+
+
+def prompts(model: Reranker, s: RD.RerankSet, text: ItemText, rows, pick=None):
+    for r in rows:
+        c = s.items[r] if pick is None else s.items[r][pick(r)]
+        yield r, *build(model.tok, text, s.hist_items[r], s.hist_days[r], s.age[r], s.asof, c)
+
+
+@torch.inference_mode()
+def score(model: Reranker, s: RD.RerankSet, budget_s: float | None = None, warmup: int = 5) -> dict:
+    """One request at a time, which is what a real-time call sees. Returns scores and latencies in ms."""
+    text = ItemText.from_articles(load.articles())
+    model.eval()
+    out = np.full(s.items.shape, np.nan, np.float32)
+    lat, toks = [], []
+    t_begin = time.time()
+    for r, ids, ends in prompts(model, s, text, range(len(s.customers))):
+        torch.cuda.synchronize()
+        t0 = time.perf_counter()
+        with torch.autocast("cuda", dtype=torch.float16):
+            out[r] = model(ids, ends).cpu().numpy()
+        lat.append((time.perf_counter() - t0) * 1e3)
+        toks.append(len(ids))
+        if r % 200 == 199:
+            print(f"scored {r + 1}/{len(s.customers)} {time.time() - t_begin:.0f}s", flush=True)
+        if budget_s and time.time() - t_begin > budget_s:
+            break
+    return {"scores": out, "latency_ms": np.array(lat[warmup:]), "tokens": np.array(toks)}
+
+
+def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1) -> None:
+    s = RD.get("rank_train", n=n, need_positive=True, seed=11)
+    text = ItemText.from_articles(load.articles())
+    model = Reranker(train=True)
+    params = [p for p in model.parameters() if p.requires_grad]
+    print(f"{len(s.customers)} customers, {sum(p.numel() for p in params) / 1e6:.2f}M trainable", flush=True)
+    opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.01)
+    steps = epochs * len(s.customers) // accum
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps + 1, pct_start=0.1)
+    scaler = torch.amp.GradScaler("cuda")
+    rng = np.random.default_rng(0)
+
+    def pick(r):
+        """All bought items plus the ranker's hardest negatives, kept in ranker order."""
+        pos = np.flatnonzero(s.labels[r])[:n_cand // 2]
+        neg = np.flatnonzero(~s.labels[r])
+        hard = neg[: n_cand * 2]
+        chosen = rng.choice(hard, n_cand - len(pos), replace=False)
+        return np.sort(np.concatenate([pos, chosen]))
+
+    model.train()
+    t0, run = time.time(), []
+    log = []
+    for ep in range(epochs):
+        order = rng.permutation(len(s.customers))
+        for i, r in enumerate(order):
+            idx = pick(r)
+            c = s.items[r][idx]
+            ids, ends = build(model.tok, text, s.hist_items[r], s.hist_days[r], s.age[r], s.asof, c)
+            y = torch.from_numpy(s.labels[r][idx].astype(np.float32)).cuda()
+            with torch.autocast("cuda", dtype=torch.float16):
+                sc = model(ids, ends)
+            # Listwise softmax over the candidates, with equal weight on each bought item
+            loss = -(torch.log_softmax(sc, 0) * y / y.sum()).sum()
+            scaler.scale(loss / accum).backward()
+            run.append(loss.item())
+            if i % accum == accum - 1:
+                scaler.unscale_(opt)
+                torch.nn.utils.clip_grad_norm_(params, 1.0)
+                scaler.step(opt)
+                scaler.update()
+                opt.zero_grad(set_to_none=True)
+                sched.step()
+            if i % 100 == 99:
+                log.append({"seen": ep * len(order) + i + 1, "loss": float(np.mean(run)), "s": time.time() - t0})
+                print(log[-1], f"mem {torch.cuda.max_memory_allocated() / 1e9:.2f}GB", flush=True)
+                run = []
+            if i % 500 == 499:
+                model.lm.save_pretrained(str(ADAPTER))
+    model.lm.save_pretrained(str(ADAPTER))
+    (ADAPTER / "train_log.json").write_text(json.dumps({"n": len(s.customers), "n_cand": n_cand, "lr": lr, "log": log}))
+
+
+def main() -> None:
+    p = argparse.ArgumentParser()
+    p.add_argument("cmd", choices=["bench", "train", "score"])
+    p.add_argument("--n", type=int, default=2000)
+    p.add_argument("--n-cand", type=int, default=24)
+    p.add_argument("--lr", type=float, default=2e-4)
+    p.add_argument("--accum", type=int, default=8)
+    p.add_argument("--window", default="test")
+    p.add_argument("--adapter", action="store_true")
+    p.add_argument("--fp16", action="store_true", help="half precision instead of 4-bit weights")
+    p.add_argument("--seed", type=int, default=7)
+    p.add_argument("--name")
+    a = p.parse_args()
+    SCORES.mkdir(parents=True, exist_ok=True)
+    if a.cmd == "train":
+        train(a.n, a.n_cand, a.lr, a.accum)
+        return
+    if a.cmd == "bench":
+        for four_bit in (True, False):
+            m = Reranker(four_bit=four_bit)
+            r = score(m, RD.get("val", n=25))
+            print({"four_bit": four_bit, "p50_ms": float(np.median(r["latency_ms"])),
+                   "p95_ms": float(np.percentile(r["latency_ms"], 95)), "tokens": float(r["tokens"].mean()),
+                   "mem_gb": torch.cuda.max_memory_allocated() / 1e9}, flush=True)
+            del m
+            torch.cuda.empty_cache()
+            torch.cuda.reset_peak_memory_stats()
+        return
+    s = RD.get(a.window, n=a.n, seed=a.seed)
+    r = score(Reranker(adapter=a.adapter, four_bit=not a.fp16), s)
+    name = a.name or f"{'lora' if a.adapter else 'zeroshot'}_{a.window}"
+    np.savez(SCORES / f"{name}.npz", customers=s.customers, **r)
+    print(name, "p50", np.median(r["latency_ms"]), "p95", np.percentile(r["latency_ms"], 95))
+
+
+if __name__ == "__main__":
+    main()

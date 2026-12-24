@@ -1,0 +1,15 @@
+groups:
+  - name: recommender
+    rules:
+      - alert: HighLatency
+        expr: histogram_quantile(0.95, sum(rate(mfr_request_latency_ms_bucket[5m])) by (le)) > 100
+        for: 5m
+        annotations: { summary: "p95 latency is above the 100 ms target" }
+      - alert: FallbackRate
+        expr: sum(rate(mfr_responses_total{source!="reranker"}[5m])) / sum(rate(mfr_responses_total[5m])) > 0.05
+        for: 5m
+        annotations: { summary: "More than 5% of responses come from a fallback" }
+      - alert: PopularityDrift
+        expr: mfr_popularity_psi > 0.2
+        for: 15m
+        annotations: { summary: "Shown items have shifted in popularity since start-up" }
