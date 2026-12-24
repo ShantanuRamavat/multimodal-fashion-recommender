@@ -108,12 +108,14 @@ def train(variant: str, source: str = "hybrid", rounds: int = 500, tag: str | No
     vr = np.random.default_rng(1).choice(len(v.cust), min(6000, len(v.cust)), replace=False)
     Xv, yv, gv = v.training_set(vr, None)
     dval = lgb.Dataset(Xv, yv, group=gv, reference=dtrain)
+    del v
     model = lgb.train(PARAMS, dtrain, rounds, valid_sets=[dval],
                       callbacks=[lgb.early_stopping(40, verbose=False), lgb.log_evaluation(100)])
     MODELS.mkdir(parents=True, exist_ok=True)
     model.save_model(MODELS / f"gbm_{tag or variant}.txt")
     print(f"{variant}: {model.best_iteration} trees, {time.time() - t0:.0f}s", flush=True)
-    return model
+    # A trained booster keeps its whole training set in memory. The saved file holds only the best trees.
+    return lgb.Booster(model_file=str(MODELS / f"gbm_{tag or variant}.txt"))
 
 
 def main() -> None:
@@ -129,13 +131,14 @@ def main() -> None:
     imp = dict(sorted(zip(model.feature_name(), model.feature_importance("gain"), strict=True), key=lambda x: -x[1]))
     total = sum(imp.values())
     for win in a.windows:
+        w = None  # free the previous window before loading the next
         w = Window(win, a.variant, a.source)
         ids, scores = w.rank(model, 50)
         rep = frozen.ranking_report(ids, w.truth)
         prior = load.item_counts(w.start, w.fs.n_items)
         rep["catalog"] = frozen.catalog_health(ids, prior, w.fs.n_items)
         rep["recall50"] = frozen.bootstrap_ci(frozen.recall_at_k(frozen.hits(ids, w.truth), np.diff(w.truth.offsets), 50))
-        out = {"trees": model.best_iteration, "metrics": rep,
+        out = {"trees": model.num_trees(), "metrics": rep,
                "importance": {k: round(v / total, 4) for k, v in list(imp.items())[:20]}}
         if a.variant == "baseline":
             backup = popular(w.start, 600).astype(np.int64)
@@ -150,6 +153,7 @@ def main() -> None:
         print(win, tag, {k: round(v["mean"], 5) for k, v in rep.items() if "mean" in v}, flush=True)
         np.savez(CAND / f"ranked_{tag}_{win}.npz", customers=w.cust, items=ids[:, :50], scores=scores[:, :50])
     if a.export:  # held-out customers of the training week, for the reranker
+        w = None
         w = Window("rank_train", a.variant, a.source)
         rows = np.flatnonzero(held_out(w.cust))
         ids, scores = w.rank(model, 50, rows)

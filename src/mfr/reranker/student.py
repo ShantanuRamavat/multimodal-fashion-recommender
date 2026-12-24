@@ -117,6 +117,8 @@ def main() -> None:
                                           ("customers", "items", "scores", "labels", "hist_items", "hist_days", "age")}})
     m = fit(cut, z["scores"][ok], vec)
     torch.save(m.state_dict(), MODELS / "student.pt")
+    # Control: same requests and network, purchases only. The gap between the two is what the language model taught.
+    torch.save(fit(cut, None, vec).state_dict(), MODELS / "student_labels_only.pt")
     print(f"student parameters: {sum(x.numel() for x in m.parameters()):,}")
 
 

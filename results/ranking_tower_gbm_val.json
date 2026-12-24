@@ -1,51 +1,51 @@
 {
   "eval_code_sha256": "9b2a7d235a761fed36c363bb8fece1c1d55e0b466b20b456b182e5be3c3d61f8",
-  "trees": 181,
+  "trees": 115,
   "metrics": {
     "map12": {
-      "mean": 0.035291447091297404,
-      "lo": 0.034309627256978725,
-      "hi": 0.03635159525536915,
+      "mean": 0.03495267357392069,
+      "lo": 0.033936695195375996,
+      "hi": 0.035992056168791156,
       "n": 72019
     },
     "ndcg12": {
-      "mean": 0.052624887674701325,
-      "lo": 0.051431429576477214,
-      "hi": 0.05390515294414422,
+      "mean": 0.0520784874334282,
+      "lo": 0.05094837553315822,
+      "hi": 0.05330522573668121,
       "n": 72019
     },
     "catalog": {
-      "coverage": 0.1310757802580963,
-      "popularity_percentile": 0.876402545383477,
-      "gini": 0.9910137907877855
+      "coverage": 0.1288491785260844,
+      "popularity_percentile": 0.877479249380478,
+      "gini": 0.991203387982696
     },
     "recall50": {
-      "mean": 0.14358438411908353,
-      "lo": 0.1413941071188916,
-      "hi": 0.1457011183446289,
+      "mean": 0.14426455337707655,
+      "lo": 0.1422610266583771,
+      "hi": 0.14635748557556455,
       "n": 72019
     }
   },
   "importance": {
-    "x_days_since_code": 0.1983,
-    "x_days_since_bought": 0.0883,
-    "x_age_pop": 0.086,
-    "i_cnt_1d": 0.0832,
-    "x_code_bought": 0.0431,
-    "c_days_since_last": 0.0367,
-    "i_cnt_1w": 0.0313,
-    "c_online_share": 0.0275,
-    "i_rebuy": 0.0271,
-    "x_price_ratio": 0.0247,
-    "i_days_since_first": 0.0245,
-    "i_online_share": 0.0244,
-    "x_dept_share": 0.0233,
-    "i_discount": 0.0231,
-    "i_cnt_all": 0.0226,
-    "c_price": 0.0216,
-    "i_trend": 0.0196,
-    "i_code_cnt_1w": 0.0184,
-    "i_buyer_age": 0.0166,
-    "i_price": 0.0162
+    "x_days_since_code": 0.2201,
+    "x_age_pop": 0.093,
+    "x_days_since_bought": 0.09,
+    "i_cnt_1d": 0.087,
+    "x_code_bought": 0.0451,
+    "c_days_since_last": 0.0371,
+    "i_cnt_1w": 0.032,
+    "c_online_share": 0.026,
+    "i_rebuy": 0.0257,
+    "i_days_since_first": 0.0252,
+    "i_online_share": 0.0229,
+    "x_dept_share": 0.0229,
+    "i_cnt_all": 0.0223,
+    "x_price_ratio": 0.0219,
+    "c_price": 0.0193,
+    "i_discount": 0.019,
+    "i_trend": 0.0185,
+    "i_price": 0.0166,
+    "i_code_cnt_1w": 0.0164,
+    "x_bought": 0.016
   }
 }

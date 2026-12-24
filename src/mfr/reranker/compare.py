@@ -35,15 +35,21 @@ def load_scores(name: str, window: str) -> tuple[RD.RerankSet, dict]:
 
 def main() -> None:
     vec = ST.content()
-    m = ST.Student(vec.shape[1])
-    m.load_state_dict(torch.load(MODELS / "student.pt", weights_only=True, map_location="cpu"))
-    m = m.to("cuda" if torch.cuda.is_available() else "cpu").eval()
+    dev = "cuda" if torch.cuda.is_available() else "cpu"
+
+    def student(file: str) -> ST.Student:
+        m = ST.Student(vec.shape[1])
+        m.load_state_dict(torch.load(MODELS / f"{file}.pt", weights_only=True, map_location="cpu"))
+        return m.to(dev).eval()
+
+    nets = {"student": student("student"), "student_labels_only": student("student_labels_only")}
     out, test_vals = {"gpu_usd_per_hour_assumed": GPU_USD_PER_HOUR, "versions": {}}, {}
-    for name in ("none", "zeroshot", "lora", "student"):
+    for name in ("none", "zeroshot", "lora", "student", "student_labels_only"):
+        m = nets.get(name)
         scores = {}
         for win in ("val", "test"):
-            s, z = load_scores("lora" if name in ("none", "student") else name, win)
-            sc = s.scores if name == "none" else ST.predict(m, s, vec) if name == "student" else z["scores"]
+            s, z = load_scores(name if name in ("zeroshot", "lora") else "lora", win)
+            sc = s.scores if name == "none" else ST.predict(m, s, vec) if m else z["scores"]
             scores[win] = (s, sc, z)
         s, sc, _ = scores["val"]
         curve = [ap(s, RD.blend(s.scores, sc, w))["map12"].mean() for w in WEIGHTS] if name != "none" else [0]
@@ -57,8 +63,8 @@ def main() -> None:
             rec["alone"] = {k: frozen.bootstrap_ci(v) for k, v in ap(s, sc).items()}
         if name in ("zeroshot", "lora"):
             lat = z["latency_ms"]
-        elif name == "student":
-            lat = ST.latency(m, s, vec, "cuda" if torch.cuda.is_available() else "cpu")
+        elif m:
+            lat = ST.latency(m, s, vec, dev)
             cpu = ST.latency(m, s, vec, "cpu")
             rec["cpu_latency_ms"] = {"p50": float(np.median(cpu)), "p95": float(np.percentile(cpu, 95))}
         else:
@@ -66,11 +72,20 @@ def main() -> None:
         rec["latency_ms"] = {"p50": float(np.median(lat)), "p95": float(np.percentile(lat, 95)), "mean": float(lat.mean())}
         rec["usd_per_1k_requests"] = cost_per_1k(float(lat.mean()))
         out["versions"][name] = rec
+    # The student is cheap enough to score every test customer, which gives a much tighter interval
+    s = RD.get("test")
+    everyone = {"none": ap(s, s.scores)}
+    for name, m in nets.items():
+        w = out["versions"][name]["blend_weight"]
+        everyone[name] = ap(s, RD.blend(s.scores, ST.predict(m.to(dev), s, vec), w))
+    out["all_test_customers"] = {f"{a} - {b}": {k: frozen.paired_diff_ci(everyone[a][k], everyone[b][k]) for k in everyone[a]}
+                                 for a, b in (("student", "none"), ("student_labels_only", "none"),
+                                              ("student", "student_labels_only"))}
     base = test_vals["none"]
     for name, v in test_vals.items():
         if name != "none":
             out["versions"][name]["vs_none"] = {k: frozen.paired_diff_ci(v[k], base[k]) for k in v}
-    for a, b in (("lora", "zeroshot"), ("student", "lora")):
+    for a, b in (("lora", "zeroshot"), ("student", "lora"), ("student", "student_labels_only")):
         out[f"{a}_vs_{b}"] = {k: frozen.paired_diff_ci(test_vals[a][k], test_vals[b][k]) for k in base}
     print(save_result("reranker_comparison", out).read_text())
 

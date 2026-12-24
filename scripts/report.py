@@ -47,6 +47,10 @@ def ranking() -> str:
         m = base.get(key, {})
         cat = m.get("catalog", {})
         rows.append([label, ci(m.get("map12"), d=5), ci(m.get("ndcg12"), d=5), f"{cat['coverage']:.1%}" if cat else "not run"])
+    alone = (get("ranking_paired") or {}).get("test", {}).get("alone", {})
+    for key, label in (("two_tower_order", "Two-tower score alone"), ("sequence_order", "Sequence transformer alone")):
+        m = alone.get(key, {})
+        rows.append([label, ci(m.get("map12"), d=5), ci(m.get("ndcg12"), d=5), ""])
     for key, label in RANKING:
         m = (get(f"ranking_{key}_test") or {}).get("metrics", {})
         cat = m.get("catalog", {})
