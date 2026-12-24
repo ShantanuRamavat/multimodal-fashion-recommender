@@ -41,6 +41,9 @@ WINDOWS = {
 # so models here default to float32. Set MFR_FP16=1 on a GPU where half precision is fast.
 FP16 = os.environ.get("MFR_FP16") == "1"
 
+# Use only the installed libraries: transformers otherwise downloads compiled kernels from the hub at run time.
+os.environ.setdefault("USE_HUB_KERNELS", "NO")
+
 NEW_ITEM_MAX_PURCHASES = 5  # "new product" = fewer than 5 purchases before the window
 
 

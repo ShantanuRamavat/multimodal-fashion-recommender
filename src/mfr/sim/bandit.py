@@ -55,7 +55,7 @@ class World:
         self.p_rank, self.p_new = shift(self.base_rank, self.items), shift(self.p_prior, self.pool)
 
 
-def thompson_probs(a: np.ndarray, b: np.ndarray, rng, draws: int = 200) -> np.ndarray:
+def thompson_probs(a: np.ndarray, b: np.ndarray, rng, draws: int = 64) -> np.ndarray:
     """Probability that each pool item is chosen, by Monte Carlo, mixed with 5% uniform so none is zero."""
     s = rng.beta(a[..., None], b[..., None], (*a.shape, draws))
     win = np.eye(a.shape[-1])[s.argmax(-2)].mean(-2)

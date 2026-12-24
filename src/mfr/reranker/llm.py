@@ -75,14 +75,25 @@ def prompts(model: Reranker, s: RD.RerankSet, text: ItemText, rows, pick=None):
 
 
 @torch.inference_mode()
-def score(model: Reranker, s: RD.RerankSet, budget_s: float | None = None, warmup: int = 5) -> dict:
-    """One request at a time, which is what a real-time call sees. Returns scores and latencies in ms."""
+def score(model: Reranker, s: RD.RerankSet, part=None, warmup: int = 5) -> dict:
+    """One request at a time, which is what a real-time call sees. Returns scores and latencies in ms.
+
+    `part` is a file for partial results: an interrupted run picks up where it stopped.
+    """
     text = ItemText.from_articles(load.articles())
     model.eval()
     out = np.full(s.items.shape, np.nan, np.float32)
     lat, toks = [], []
+    if part and part.exists():
+        z = np.load(part)
+        assert (z["customers"] == s.customers).all()
+        lat, toks = z["latency_ms"].tolist(), z["tokens"].tolist()
+        out[:len(toks)] = z["scores"][:len(toks)]
+    first = len(toks)
+    for _, ids, ends in prompts(model, s, text, range(min(warmup, len(s.customers)))):
+        model(ids, ends)  # not timed
     t_begin = time.time()
-    for r, ids, ends in prompts(model, s, text, range(len(s.customers))):
+    for r, ids, ends in prompts(model, s, text, range(first, len(s.customers))):
         torch.cuda.synchronize()
         t0 = time.perf_counter()
         with torch.autocast("cuda", dtype=torch.float16, enabled=FP16):
@@ -91,9 +102,9 @@ def score(model: Reranker, s: RD.RerankSet, budget_s: float | None = None, warmu
         toks.append(len(ids))
         if r % 200 == 199:
             print(f"scored {r + 1}/{len(s.customers)} {time.time() - t_begin:.0f}s", flush=True)
-        if budget_s and time.time() - t_begin > budget_s:
-            break
-    return {"scores": out, "latency_ms": np.array(lat[warmup:]), "tokens": np.array(toks)}
+            if part:
+                np.savez(part, customers=s.customers, scores=out, latency_ms=np.array(lat), tokens=np.array(toks))
+    return {"scores": out, "latency_ms": np.array(lat), "tokens": np.array(toks)}
 
 
 def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1) -> None:
@@ -171,9 +182,11 @@ def main() -> None:
                "tokens": float(r["tokens"].mean()), "mem_gb": torch.cuda.max_memory_allocated() / 1e9}, flush=True)
         return
     s = RD.get(a.window, n=a.n, seed=a.seed)
-    r = score(Reranker(adapter=a.adapter, four_bit=True), s)
     name = a.name or f"{'lora' if a.adapter else 'zeroshot'}_{a.window}"
+    part = SCORES / f"{name}.part.npz"
+    r = score(Reranker(adapter=a.adapter, four_bit=True), s, part)
     np.savez(SCORES / f"{name}.npz", customers=s.customers, **r)
+    part.unlink(missing_ok=True)
     print(name, "p50", np.median(r["latency_ms"]), "p95", np.percentile(r["latency_ms"], 95))
 
 

@@ -7,10 +7,14 @@ import math
 
 import numpy as np
 
-from mfr.config import TEST_START, save_result
+from mfr.config import TEST_START, WINDOWS, save_result
+from mfr.data import load
+from mfr.eval import frozen
 from mfr.ranking.features import FeatureStore
 from mfr.ranking.gbm import CAND
 from mfr.sim import response as R
+
+ARMS = {"control": "baseline", "treatment": "full"}
 
 
 def assign(customer_ids, salt: str, share: float = 0.5) -> np.ndarray:
@@ -39,16 +43,38 @@ def lift_ci(control: np.ndarray, treat: np.ndarray, n_boot: int = 2000, seed: in
             "z": d / se, "n_control": len(control), "n_treatment": len(treat)}
 
 
-def main(sessions: int = 3, mde: float = 0.05) -> None:
-    resp = R.fit()
-    fs = FeatureStore(TEST_START)
+def conversion(resp: R.Response, fs: FeatureStore, sessions: int) -> tuple[np.ndarray, dict]:
+    """Chance that each customer buys from each arm's 12 items within a week."""
     lists = {}
-    for arm, tag in (("control", "baseline"), ("treatment", "full")):
+    for arm, tag in ARMS.items():
         z = np.load(CAND / f"ranked_{tag}_test.npz")
         cust, items = z["customers"], z["items"][:, :12]
         p = np.concatenate([resp.p_view(fs.build(cust[s:s + 5000], items[s:s + 5000]), items[s:s + 5000].shape)
                             for s in range(0, len(cust), 5000)])
-        lists[arm] = 1 - np.prod((1 - p * R.examine(12)) ** sessions, axis=1)  # P(any purchase this week)
+        lists[arm] = 1 - np.prod((1 - p * R.examine(12)) ** sessions, axis=1)
+    return cust, lists
+
+
+def diagnose(fs: FeatureStore, sessions: int) -> dict:
+    """Why simulation and offline metrics can disagree: real purchases, list popularity, and the simulator's own bias."""
+    truth, out = load.truth(*WINDOWS["test"]), {}
+    hit = {}
+    for arm, tag in ARMS.items():
+        items = np.load(CAND / f"ranked_{tag}_test.npz")["items"][:, :12]
+        hit[arm] = frozen.hits(items, truth).any(1).astype(float)
+        out[arm] = {"bought_something_from_list_in_real_data": float(hit[arm].mean()),
+                    "median_sales_last_week_of_listed_items": float(np.median(fs.item[items, 2]))}
+    out["real_hit_rate_difference"] = frozen.paired_diff_ci(hit["treatment"], hit["control"])
+    _, lists = conversion(R.fit(variant="tower_gbm"), fs, sessions)
+    out["true_lift_if_shoppers_fitted_on_two_tower_candidates"] = float(
+        lists["treatment"].mean() / lists["control"].mean() - 1)
+    return out
+
+
+def main(sessions: int = 3, mde: float = 0.05) -> None:
+    fs = FeatureStore(TEST_START)
+    resp = R.fit()
+    cust, lists = conversion(resp, fs, sessions)
     truth = lists["treatment"].mean() / lists["control"].mean() - 1
     need = sample_size(float(lists["control"].mean()), mde)
     treat = assign(cust, "mfr-exp-1")
@@ -70,6 +96,7 @@ def main(sessions: int = 3, mde: float = 0.05) -> None:
            "design": {"relative_mde": mde, "power": 0.8, "alpha": 0.05, "needed_per_arm": need,
                       "available_per_arm": int(min(treat.sum(), (~treat).sum()))},
            "result": main_test, "true_lift_in_simulator": float(truth),
+           "diagnosis": diagnose(fs, sessions),
            "checks": {"aa_false_positive_rate": float(np.mean(aa)), "interval_coverage": float(np.mean(cover))}}
     print(save_result("ab_test", out).read_text())
 

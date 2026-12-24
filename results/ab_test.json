@@ -1,0 +1,74 @@
+{
+  "eval_code_sha256": "9b2a7d235a761fed36c363bb8fece1c1d55e0b466b20b456b182e5be3c3d61f8",
+  "simulated": true,
+  "assumptions": {
+    "base_rate": 0.01,
+    "sessions_per_week": 3,
+    "examination": "1/log2(rank+1)"
+  },
+  "response_coefficients": {
+    "i_cnt_1w": 0.636,
+    "i_cnt_4w": -0.168,
+    "i_trend": -0.13,
+    "i_days_since_first": -0.102,
+    "i_discount": -0.044,
+    "x_bought": 0.23,
+    "x_code_bought": 0.382,
+    "x_type_share": 0.063,
+    "x_dept_share": 0.146,
+    "x_price_ratio": -0.136,
+    "x_age_gap": -0.076,
+    "x_age_pop": 0.315
+  },
+  "design": {
+    "relative_mde": 0.05,
+    "power": 0.8,
+    "alpha": 0.05,
+    "needed_per_arm": 13123,
+    "available_per_arm": 34433
+  },
+  "result": {
+    "control": 0.32721517149246365,
+    "treatment": 0.29194524036930913,
+    "diff": {
+      "mean": -0.03526993112315452,
+      "lo": -0.04216530040885582,
+      "hi": -0.028374561837453217
+    },
+    "lift": {
+      "mean": -0.10778819014498797,
+      "lo": -0.12772004370465415,
+      "hi": -0.08785633658532178
+    },
+    "z": -10.025433321567492,
+    "n_control": 34433,
+    "n_treatment": 34551
+  },
+  "true_lift_in_simulator": -0.10429241534004863,
+  "diagnosis": {
+    "control": {
+      "bought_something_from_list_in_real_data": 0.142931694305926,
+      "median_sales_last_week_of_listed_items": 313.0
+    },
+    "treatment": {
+      "bought_something_from_list_in_real_data": 0.16005160616954656,
+      "median_sales_last_week_of_listed_items": 254.0
+    },
+    "real_hit_rate_difference": {
+      "mean": 0.017119911863620548,
+      "lo": 0.014930273686651977,
+      "hi": 0.019120738142177896,
+      "n": 68984,
+      "lift": {
+        "mean": 0.11977687626774847,
+        "lo": 0.10355824507799201,
+        "hi": 0.13488202353908024
+      }
+    },
+    "true_lift_if_shoppers_fitted_on_two_tower_candidates": -0.124617218089629
+  },
+  "checks": {
+    "aa_false_positive_rate": 0.04666666666666667,
+    "interval_coverage": 0.9466666666666667
+  }
+}

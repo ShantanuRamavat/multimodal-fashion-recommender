@@ -53,18 +53,22 @@ class Response:
         return 1 / (1 + np.exp(-u))
 
 
-def fit(seed: int = 0, n_customers: int = 15000) -> Response:
-    """Fit on the week before the validation week, using the baseline's candidates."""
+def fit(seed: int = 0, n_customers: int = 15000, variant: str = "baseline") -> Response:
+    """Fit on the week before the validation week, using the baseline's candidates.
+
+    Which candidates are used matters: the model only learns to tell purchases from *those* alternatives.
+    ab.py repeats the experiment with variant="tower_gbm" (two-tower candidates) to show how much.
+    """
     from sklearn.linear_model import LogisticRegression
 
     from mfr.ranking.gbm import Window
 
-    w = Window("rank_train", "baseline")
+    w = Window("rank_train", variant)
     rows = np.random.default_rng(seed).choice(len(w.cust), n_customers, replace=False)
     X, y, _ = w.training_set(rows, 40, seed)
     x = design(X)
     mean, sd = x.mean(0), x.std(0) + 1e-9
-    m = LogisticRegression(C=1.0, max_iter=500).fit((x - mean) / sd, y)
+    m = LogisticRegression(max_iter=500).fit((x - mean) / sd, y)
     r = Response(mean, sd, m.coef_[0], 0.0)
     # Negatives were subsampled, so set the intercept from the target base rate over random catalog-wide exposures.
     u = np.sort(r.utility(X[y == 0]))
