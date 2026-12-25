@@ -2,7 +2,7 @@
 
 Recommends 12 products to a shopper from a catalogue of 105,542, using purchase history, product photos and text. Trained on H&M's public purchase data (31.8 million purchases) and tested on a final week that no model saw.
 
-**Status: in progress.** Retrieval, ranking, the ablations and a first round of language model reranking are measured. The photo attribute extractor, GPU kernel benchmark and serving load test are written, and their results will be added here when they have been run.
+**Status: in progress.** Retrieval, ranking, the ablations, both rounds of language model reranking, the photo attribute extractor and the GPU search kernel are measured. The weekly retraining replay and the serving load test are written, and their results will be added here when they have been run.
 
 ## How it works
 
@@ -39,14 +39,34 @@ New products are those with fewer than 5 purchases before the test week. Every a
 | --- | --- | --- | --- |
 | None | 0.0373 | | |
 | Qwen2.5-1.5B, not tuned | 0.0373 (0.0075 without the ranker's score) | 2,370 ms | $0.25 |
-| Qwen2.5-1.5B, tuned with QLoRA | 0.0373 | 2,393 ms | $0.25 |
-| Small model distilled from it | 0.0369 | 2.7 ms | $0.0004 |
+| Tuned with QLoRA, shown the ranker's order | 0.0373 | 2,393 ms | $0.25 |
+| Tuned with QLoRA, order hidden | 0.0375 (0.0282 without the ranker's score) | 2,412 ms | $0.25 |
+| Small model distilled from the second one | 0.0374 | 2.8 ms | $0.0004 |
 
-Costs assume a cloud GPU at $0.526 an hour, fully used. Latency was measured on the laptop GPU.
+Costs assume a cloud GPU at $0.526 an hour, fully used. Latency was measured on the laptop GPU. None of these differences from the ranker is larger than chance. The small model is cheap enough to test on all 68,984 customers, where it changes MAP@12 by -0.25% (interval -0.84% to +0.28%).
+
+| Attributes read from photos (1,000 test photos) | Colour | Pattern | Garment type |
+| --- | --- | --- | --- |
+| SmolVLM-256M, not tuned, JSON forced | 0.079 | 0.129 | 0.051 |
+| SmolVLM-256M, tuned with LoRA | 0.786 | 0.763 | 0.773 |
+| CLIP, not tuned | 0.544 | 0.378 | 0.705 |
+| Linear classifier on CLIP photo vectors | **0.824** | **0.788** | **0.829** |
+
+Accuracy is measured against H&M's own catalogue labels. Without a forced schema, the untuned model never returned valid JSON and the tuned model always did.
+
+| Exact top-500 search over 105,542 products | PyTorch | FAISS | CUDA kernel in this repo |
+| --- | --- | --- | --- |
+| 1 customer per batch | **1,495** | 1,016 | 667 |
+| 64 customers per batch | 24,825 | 22,832 | **29,308** |
+| 1,024 customers per batch | 28,822 | 19,053 | **35,801** |
+| 4,096 customers per batch | 24,686 | 23,213 | **36,513** |
+
+Customers per second on a GTX 1650 Ti, timed from main memory to main memory. All three return the same products. The kernel finds a score threshold for each customer from a sample and never stores the scores below it, so it uses 114 MB at 4,096 customers where PyTorch uses 1,754 MB (PyTorch would use less with smaller batches). At one customer it loses, because it always works on blocks of 64. About 70% of its time goes on scoring, which reads memory at 46 GB/s on a card that can do about 192 GB/s, so arithmetic is the limit and not memory.
 
 ### What did not work
 
-- **The first language model reranker learned to copy.** Its prompt listed products in the ranker's order, and it put the ranker's first product first 99.9% of the time. With the list shuffled, its scores followed the shown position (correlation 0.89) and its MAP@12 was no better than a random order. The distilled version was 0.4% worse than no reranker (interval 0.1% to 0.7%, all 68,984 customers). A version tuned with the order hidden is next.
+- **The first language model reranker learned to copy.** Its prompt listed products in the ranker's order, and it put the ranker's first product first 99.9% of the time. With the list shuffled, its scores followed the shown position (correlation 0.89) and its MAP@12 was no better than a random order. The distilled version was 0.4% worse than no reranker (interval 0.1% to 0.7%, all 68,984 customers). Tuning again with the order hidden fixed the copying: alone it now scores 0.0282, where a random order scores 0.0097. It still adds nothing measurable to the ranker.
+- **A vision-language model was the wrong tool for the attributes.** A linear classifier on CLIP vectors is more accurate on all three fields and much cheaper.
 - **The sequence transformer adds nothing** once the ranker has the two-tower score (-0.8% MAP@12 on the final week).
 - **Random ID dropout did not help new products** here. Results are the same or slightly better without it.
 - **The simulated A/B test says the new system loses**, by 10.8% (interval 8.8% to 12.8%). In the real purchases of the same week, the opposite holds: 16.0% of customers bought something from the new system's list, against 14.3% for the baseline. The simulated shoppers respond mostly to popularity and price and cannot see style, so I trust the real purchases more. It is a good reminder of how far a simulation can be from the truth.

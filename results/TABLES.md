@@ -30,8 +30,36 @@ Square brackets are 95% confidence intervals from resampling customers. New item
 | No reranker | 0.0373 [0.0311, 0.0439] | 0.0373 [0.0311, 0.0439] | 0.0 |  | 0.0 | $0.0000 |
 | Language model, not tuned | 0.0373 [0.0311, 0.0439] | 0.0075 [0.0055, 0.0098] | 0.0 |  | 2,370.0 | $0.2507 |
 | Tuned (QLoRA), shown the ranker's order | 0.0373 [0.0313, 0.0439] | 0.0372 [0.0311, 0.0436] | 0.7 |  | 2,393.4 | $0.2508 |
-| Tuned (QLoRA), ranker's order hidden | not run | not run | not run | not run | not run | not run |
-| Small model distilled from the tuned one | 0.0369 [0.0307, 0.0435] | 0.0359 [0.0298, 0.0421] | 0.5 | -0.4 [-0.7, -0.1]% | 2.7 | $0.0004 |
+| Tuned (QLoRA), ranker's order hidden | 0.0375 [0.0316, 0.0440] | 0.0282 [0.0231, 0.0334] | 0.2 |  | 2,412.4 | $0.2525 |
+| Small model distilled from the first tuned model | 0.0369 [0.0307, 0.0435] | 0.0359 [0.0298, 0.0421] | 0.5 | -0.4 [-0.7, -0.1]% | 2.7 | $0.0004 |
+| Small model distilled from the second (order hidden) | 0.0374 [0.0313, 0.0439] | 0.0314 [0.0261, 0.0369] | 0.3 | -0.2 [-0.8, 0.3]% | 2.8 | $0.0004 |
 | Same small model, purchases only | 0.0382 [0.0321, 0.0450] | 0.0269 [0.0222, 0.0325] | 0.2 | -0.1 [-0.5, 0.3]% | 2.7 | $0.0004 |
 
 Cost assumes a cloud GPU at $0.526 per hour, fully used. Latency was measured on the 4 GB laptop GPU.
+
+| Attributes from photos, 1,000 test photos | Colour accuracy | Pattern accuracy | Garment type accuracy | Mean macro F1 | Invalid JSON without the schema |
+| --- | --- | --- | --- | --- | --- |
+| Vision-language model, not tuned | 0.079 [0.064, 0.096] | 0.129 [0.110, 0.153] | 0.051 [0.037, 0.065] | 0.008 | 100.0% |
+| Vision-language model, tuned (LoRA) | 0.786 [0.762, 0.808] | 0.763 [0.735, 0.786] | 0.773 [0.750, 0.795] | 0.555 | 0.0% |
+| CLIP, not tuned | 0.544 [0.512, 0.571] | 0.378 [0.345, 0.407] | 0.705 [0.678, 0.733] | 0.454 |  |
+| Linear classifier on CLIP photo vectors | 0.824 [0.802, 0.845] | 0.788 [0.762, 0.813] | 0.829 [0.805, 0.851] | 0.638 |  |
+
+| Exact top-500 search, customers per batch | PyTorch, customers/s (GPU memory) | FAISS | This project's CUDA kernel |
+| --- | --- | --- | --- |
+| 1 | 1,495 (142 MB) | 1,016 (178 MB) | 667 (108 MB) |
+| 8 | 7,700 (54 MB) | 6,366 (126 MB) | 5,019 (58 MB) |
+| 64 | 24,825 (80 MB) | 22,832 (126 MB) | 29,308 (58 MB) |
+| 256 | 23,854 (160 MB) | 14,269 (334 MB) | 34,466 (66 MB) |
+| 1024 | 28,822 (468 MB) | 19,053 (542 MB) | 35,801 (116 MB) |
+| 4096 | 24,686 (1,754 MB) | 23,213 (542 MB) | 36,513 (114 MB) |
+
+| API | Requests in flight | Requests/s | p50 ms | p95 ms |
+| --- | --- | --- | --- | --- |
+| as served | not run | not run | not run | not run |
+| with the reranker forced on | not run | not run | not run | not run |
+
+Target, set before testing: p95 at or below 100 ms at 20 requests per second.
+
+| Week starting | Recall@100, current model | Recall@100, retrained | Decision |
+| --- | --- | --- | --- |
+| not run | not run | not run | not run |
