@@ -151,13 +151,22 @@ def train(n: int, batch: int, lr: float, epochs: int) -> None:
     (ADAPTER / "train_log.json").write_text(json.dumps({"n": len(rows), "lr": lr, "epochs": epochs, "log": log}))
 
 
-def run(ex: Extractor, rows, prompt: str, grammar, batch: int) -> tuple[list[str], float]:
-    out, t0 = [], time.time()
-    for i in range(0, len(rows), batch):
-        out += ex.generate(rows[i:i + batch], prompt, grammar)
-        if (i // batch) % 50 == 49:
-            print(f"{len(out)}/{len(rows)} {len(out) / (time.time() - t0):.1f}/s", flush=True)
-    return out, (time.time() - t0) / len(rows)
+def run(ex: Extractor, rows, prompt: str, grammar, batch: int, part=None) -> tuple[list[str], float]:
+    """Returns answers and seconds per photo. With `part`, finished batches are kept and an interrupted run resumes."""
+    done = [json.loads(x) for x in part.read_text().splitlines()] if part and part.exists() else []
+    assert [r for d in done for r in d["rows"]] == list(rows[:sum(len(d["rows"]) for d in done)])
+    first = sum(len(d["rows"]) for d in done)
+    for i in range(first, len(rows), batch):
+        t0 = time.time()
+        idx = rows[i:i + batch]
+        text = ex.generate(idx, prompt, grammar)
+        done.append({"rows": [int(j) for j in idx], "text": text, "s": time.time() - t0})
+        if part:
+            with open(part, "a") as f:
+                f.write(json.dumps(done[-1]) + "\n")
+        if (i // batch) % 25 == 24:
+            print(f"{i + len(idx)}/{len(rows)}", flush=True)
+    return [t for d in done for t in d["text"]], sum(d["s"] for d in done) / len(rows)
 
 
 def main() -> None:
@@ -185,10 +194,13 @@ def main() -> None:
     name = "tuned" if a.adapter else "zeroshot"
     if a.cmd == "eval":
         rows = ex.rows(2, a.n)
-        free, _ = run(ex, rows, prompt, None, a.batch)
-        cons, sec = run(ex, rows, prompt, ex.grammar(), a.batch)
+        parts = [S.OUT / f"{name}_{a.n}_{k}.part.jsonl" for k in ("free", "schema")]
+        free, _ = run(ex, rows, prompt, None, a.batch, parts[0])
+        cons, sec = run(ex, rows, prompt, ex.grammar(), a.batch, parts[1])
         (S.OUT / f"{name}.json").write_text(json.dumps(
             {"rows": rows.tolist(), "free": free, "constrained": cons, "seconds_per_photo": sec}))
+        for f in parts:
+            f.unlink()
         print(name, "invalid without schema:", np.mean([ex.schema.parse(t) is None for t in free]))
         return
     rows = np.load(a.rows) if a.rows else np.flatnonzero(ex.has)
