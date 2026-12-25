@@ -80,9 +80,26 @@ def reranking() -> str:
             "Latency was measured on the 4 GB laptop GPU.")
 
 
+EXTRACTORS = [("zeroshot", "Vision-language model, not tuned"), ("tuned", "Vision-language model, tuned (LoRA)"),
+              ("clip_zeroshot", "CLIP, not tuned"), ("clip_linear_probe", "Linear classifier on CLIP photo vectors")]
+
+
+def attributes() -> str:
+    d, rows = get("attributes") or {}, []
+    for key, label in EXTRACTORS:
+        m = d.get("models", {}).get(key)
+        if not m:
+            rows.append([label] + ["not run"] * 5)
+            continue
+        rows.append([label, *(ci(m["fields"][f]["accuracy"], d=3) for f in ("color", "pattern", "garment_type")),
+                     f"{m['mean_macro_f1']:.3f}", f"{m['invalid_rate_free']:.1%}" if "invalid_rate_free" in m else ""])
+    return table([f"Attributes from photos, {d.get('test_photos', 0):,} test photos", "Colour accuracy", "Pattern accuracy",
+                  "Garment type accuracy", "Mean macro F1", "Invalid JSON without the schema"], rows)
+
+
 def main() -> None:
     text = ("Square brackets are 95% confidence intervals from resampling customers. "
-            "New items had fewer than 5 purchases before the test week.\n\n" + retrieval() + "\n\n" + ranking() + "\n\n" + reranking() + "\n")
+            "New items had fewer than 5 purchases before the test week.\n\n" + retrieval() + "\n\n" + ranking() + "\n\n" + reranking() + "\n\n" + attributes() + "\n")
     (R / "TABLES.md").write_text(text)
     print(text)
 

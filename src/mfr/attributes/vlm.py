@@ -29,8 +29,9 @@ SHORT = "Return JSON with the color, pattern and garment_type of the main produc
 def long_prompt(sc: S.Schema) -> str:
     """The zero-shot model is told every allowed value; the tuned model has learned them."""
     opts = "\n".join(f"{k}: one of {', '.join(v)}" for k, v in sc.values.items())
-    ex = sc.render({k: v[0] for k, v in sc.values.items()})
-    return f"{SHORT}\nAllowed values:\n{opts}\nAnswer with JSON only, for example {ex}"
+    # No real values here: a small model repeats them as its answer
+    ex = json.dumps({k: "..." for k in sc.values})
+    return f"{SHORT}\nAllowed values:\n{opts}\nAnswer with JSON only, in the form {ex}"
 
 
 class Extractor:

@@ -90,14 +90,18 @@ def main() -> None:
         rec["mean_accuracy"] = float(np.mean([v["accuracy"]["mean"] for v in rec["fields"].values()]))
     print(save_result("attributes", out).read_text())
 
+    sheet = S.OUT / "review_200.csv"
+    if sheet.exists() and (pl.read_csv(sheet, infer_schema=False)["verdict"].fill_null("") != "").any():
+        print(f"{sheet.name} already has verdicts in it, so it was left alone")
+        return
     # 200 disagreements for a person to judge: is the model wrong, or is the catalogue label wrong?
     dis = [(i, f) for f in y for i in np.flatnonzero(preds["tuned"][f] != y[f][rows])]
     pick = np.random.default_rng(0).permutation(len(dis))[:200]
     pl.DataFrame([{"article_id": int(arts["article_id"][int(rows[dis[k][0]])]), "field": dis[k][1],
                    "catalogue": sc.values[dis[k][1]][y[dis[k][1]][rows[dis[k][0]]]],
                    "model": sc.values[dis[k][1]][preds["tuned"][dis[k][1]][dis[k][0]]],
-                   "verdict": "", "note": ""} for k in pick]).write_csv(S.OUT / "review_200.csv")
-    print(f"{len(dis)} disagreements; review sheet: {(S.OUT / 'review_200.csv').relative_to(ROOT)}")
+                   "verdict": "", "note": ""} for k in pick]).write_csv(sheet)
+    print(f"{len(dis)} disagreements; review sheet: {sheet.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
