@@ -114,17 +114,60 @@ def score(model: Reranker, s: RD.RerankSet, part=None, warmup: int = 5, shuffle:
     return {"scores": out, "latency_ms": np.array(lat), "tokens": np.array(toks)}
 
 
-def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1, hide_order: bool = False) -> None:
+def tune(params: list, loss_of, order: np.ndarray, rng: np.random.Generator, ckpt, lr: float, accum: int, every: int = 200) -> list:
+    """One pass over `order` with gradient accumulation. Resumes from `ckpt` after an interruption; returns the log."""
+    assert every % accum == 0 and every % 100 == 0, "checkpoints must fall between optimizer steps and log lines"
+    opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.01)
+    sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=len(order) // accum + 1, pct_start=0.1)
+    scaler = torch.amp.GradScaler("cuda", enabled=FP16)
+    first, log, run, before = 0, [], [], 0.0
+    if ckpt.exists():
+        z = torch.load(ckpt, weights_only=False, map_location="cpu")  # written by this function on this machine
+        with torch.no_grad():
+            for q, v in zip(params, z["params"], strict=True):
+                q.copy_(v)
+        opt.load_state_dict(z["opt"])
+        sched.load_state_dict(z["sched"])
+        rng.bit_generator.state = z["rng"]
+        torch.set_rng_state(z["torch_rng"])
+        if torch.cuda.is_available():
+            torch.cuda.set_rng_state(z["cuda_rng"])
+        first, log = z["seen"], z["log"]
+        before = log[-1]["s"]
+        print(f"resuming after {first} requests", flush=True)
+    t0 = time.time()
+    for i in range(first, len(order)):
+        loss = loss_of(order[i])
+        scaler.scale(loss / accum).backward()
+        run.append(loss.item())
+        if i % accum == accum - 1:
+            scaler.unscale_(opt)
+            torch.nn.utils.clip_grad_norm_(params, 1.0)
+            scaler.step(opt)
+            scaler.update()
+            opt.zero_grad(set_to_none=True)
+            sched.step()
+        if i % 100 == 99:
+            log.append({"seen": i + 1, "loss": float(np.mean(run)), "s": before + time.time() - t0})
+            print(log[-1], flush=True)
+            run = []
+        if i % every == every - 1:
+            tmp = ckpt.with_suffix(".tmp")
+            torch.save({"params": [q.detach().cpu() for q in params], "opt": opt.state_dict(), "sched": sched.state_dict(),
+                        "rng": rng.bit_generator.state, "torch_rng": torch.get_rng_state(), "seen": i + 1, "log": log,
+                        "cuda_rng": torch.cuda.get_rng_state() if torch.cuda.is_available() else None}, tmp)
+            tmp.replace(ckpt)
+    return log
+
+
+def train(n: int, n_cand: int, lr: float, accum: int, hide_order: bool = False) -> None:
     path = HIDDEN if hide_order else ADAPTER
+    path.mkdir(parents=True, exist_ok=True)
     s = RD.cached("rank_train", n, 11, need_positive=True)
     text = ItemText.from_articles(load.articles())
     model = Reranker(train=True)
     params = [p for p in model.parameters() if p.requires_grad]
     print(f"{len(s.customers)} customers, {sum(p.numel() for p in params) / 1e6:.2f}M trainable", flush=True)
-    opt = torch.optim.AdamW(params, lr=lr, weight_decay=0.01)
-    steps = epochs * len(s.customers) // accum
-    sched = torch.optim.lr_scheduler.OneCycleLR(opt, lr, total_steps=steps + 1, pct_start=0.1)
-    scaler = torch.amp.GradScaler("cuda", enabled=FP16)
     rng = np.random.default_rng(0)
 
     def pick(r):
@@ -139,37 +182,20 @@ def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1, hide_orde
         idx = np.concatenate([pos, chosen])
         return rng.permutation(idx) if hide_order else np.sort(idx)
 
+    def loss_of(r):
+        idx = pick(r)
+        ids, ends = build(model.tok, text, s.hist_items[r], s.hist_days[r], s.age[r], s.asof, s.items[r][idx])
+        y = torch.from_numpy(s.labels[r][idx].astype(np.float32)).cuda()
+        with torch.autocast("cuda", dtype=torch.float16, enabled=FP16):
+            sc = model(ids, ends)
+        # Listwise softmax over the candidates, with equal weight on each bought item
+        return -(torch.log_softmax(sc, 0) * y / y.sum()).sum()
+
     model.train()
-    t0, run = time.time(), []
-    log = []
-    for ep in range(epochs):
-        order = rng.permutation(len(s.customers))
-        for i, r in enumerate(order):
-            idx = pick(r)
-            c = s.items[r][idx]
-            ids, ends = build(model.tok, text, s.hist_items[r], s.hist_days[r], s.age[r], s.asof, c)
-            y = torch.from_numpy(s.labels[r][idx].astype(np.float32)).cuda()
-            with torch.autocast("cuda", dtype=torch.float16, enabled=FP16):
-                sc = model(ids, ends)
-            # Listwise softmax over the candidates, with equal weight on each bought item
-            loss = -(torch.log_softmax(sc, 0) * y / y.sum()).sum()
-            scaler.scale(loss / accum).backward()
-            run.append(loss.item())
-            if i % accum == accum - 1:
-                scaler.unscale_(opt)
-                torch.nn.utils.clip_grad_norm_(params, 1.0)
-                scaler.step(opt)
-                scaler.update()
-                opt.zero_grad(set_to_none=True)
-                sched.step()
-            if i % 100 == 99:
-                log.append({"seen": ep * len(order) + i + 1, "loss": float(np.mean(run)), "s": time.time() - t0})
-                print(log[-1], f"mem {torch.cuda.max_memory_allocated() / 1e9:.2f}GB", flush=True)
-                run = []
-            if i % 500 == 499:
-                model.lm.save_pretrained(str(path))
+    log = tune(params, loss_of, rng.permutation(len(s.customers)), rng, path / "resume.pt", lr, accum)
     model.lm.save_pretrained(str(path))
     (path / "train_log.json").write_text(json.dumps({"n": len(s.customers), "n_cand": n_cand, "lr": lr, "log": log}))
+    (path / "resume.pt").unlink(missing_ok=True)
 
 
 def rank_corr(score: np.ndarray, order: np.ndarray) -> float:
