@@ -122,33 +122,46 @@ class PeakMemory:
         self.th.join()
 
 
+def timed(call, seconds: float) -> dict:
+    for _ in range(5):
+        call()
+    ms, t_end = [], time.time() + seconds
+    while time.time() < t_end or len(ms) < 10:
+        t0 = time.perf_counter()
+        call()
+        ms.append((time.perf_counter() - t0) * 1e3)
+    return {"p50_ms": np.median(ms), "p95_ms": np.percentile(ms, 95), "runs": len(ms)}
+
+
+def measure(engine: str, items: np.ndarray, q: np.ndarray, seconds: float) -> dict:
+    """Timed from arrays in main memory to results in main memory.
+
+    FAISS is called with NumPy arrays, so timing the others on the GPU alone would flatter them. Their GPU-only time is
+    reported separately.
+    """
+    base = gpu_mb()
+    with PeakMemory() as mem:
+        e = ENGINES[engine](items, len(q))
+        t = timed(lambda: e.host(e.search(e.put(q))), seconds)
+        if engine != "faiss":
+            u = e.put(q)
+            t["gpu_only_p50_ms"] = timed(lambda: e.search(u), seconds)["p50_ms"]
+    if len(q) == 1024:
+        i, s = e.host(e.search(e.put(q)))
+        np.savez(WORK / f"out_{engine}.npz", i=i, s=s)
+    return {"qps": len(q) / t["p50_ms"] * 1e3, **t, "memory_mb": mem.peak - base}
+
+
 def run(engine: str, seconds: float) -> None:
     items, users = data()
     out = {}
     for b in BATCHES:
-        base = gpu_mb()
-        e = ENGINES[engine](items, b)
-        q = np.concatenate([users] * (b // len(users) + 1))[:b]
-        u = e.put(q)
-        for _ in range(5):
-            r = e.search(u)
-        ms, t_end = [], time.time() + seconds
-        with PeakMemory() as mem:
-            while time.time() < t_end or len(ms) < 10:
-                t0 = time.perf_counter()
-                r = e.search(u)
-                ms.append((time.perf_counter() - t0) * 1e3)
-        out[b] = {"qps": b / np.median(ms) * 1e3, "p50_ms": np.median(ms), "p95_ms": np.percentile(ms, 95), "runs": len(ms),
-                  "memory_mb": mem.peak - base}
+        out[b] = measure(engine, items, np.concatenate([users] * (b // len(users) + 1))[:b], seconds)
         print(engine, b, {k: round(float(v), 2) for k, v in out[b].items()}, flush=True)
-        if b == 1024:
-            i, s = e.host(r)
-            np.savez(WORK / f"out_{engine}.npz", i=i, s=s)
-        del e, u, r
         if engine != "faiss":
             import torch
 
-            torch.cuda.empty_cache()
+            torch.cuda.empty_cache()  # so the next batch size starts from the same memory
     (WORK / f"bench_{engine}.json").write_text(json.dumps(out, default=float))
 
 
