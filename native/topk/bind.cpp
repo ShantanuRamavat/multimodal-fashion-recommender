@@ -10,7 +10,11 @@ PYBIND11_MODULE(mfr_topk, m) {
     m.doc() = "Exact GPU top-K inner-product search with fused scoring and selection";
     py::class_<TopKStats>(m, "Stats")
         .def_readonly("passes", &TopKStats::passes)
-        .def_readonly("retried_users", &TopKStats::retried_users);
+        .def_readonly("retried_users", &TopKStats::retried_users)
+        .def_readonly("sample_ms", &TopKStats::sample_ms)
+        .def_readonly("score_ms", &TopKStats::score_ms)
+        .def_readonly("sort_ms", &TopKStats::sort_ms)
+        .def_readonly("other_ms", &TopKStats::other_ms);
     py::class_<TopKIndex>(m, "TopKIndex")
         .def(py::init([](Array items, int max_batch) {
                  if (items.ndim() != 2) throw std::invalid_argument("items must be 2-D");
@@ -27,5 +31,6 @@ PYBIND11_MODULE(mfr_topk, m) {
         .def("search_device", [](TopKIndex& self, uintptr_t users, int n, int k, uintptr_t idx, uintptr_t score) {
                  return self.search((const float*)users, n, k, (int32_t*)idx, (float*)score, true);
              }, py::arg("users"), py::arg("n"), py::arg("k"), py::arg("idx"), py::arg("score"))
+        .def_readwrite("profile", &TopKIndex::profile)
         .def_property_readonly("device_bytes", &TopKIndex::device_bytes);
 }

@@ -17,6 +17,7 @@
 #include <cuda_runtime.h>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <numeric>
 #include <random>
@@ -201,6 +202,16 @@ TopKIndex::~TopKIndex() {
 TopKStats TopKIndex::search(const float* users, int n_total, int k, int32_t* out_idx, float* out_score, bool dev) {
     if (k <= 0 || k > n_ || k > CAP / 4) throw std::invalid_argument("k must be in 1..min(n_items, 1024)");
     TopKStats stats;
+    using Clock = std::chrono::steady_clock;
+    if (profile) CUDA_OK(cudaDeviceSynchronize());
+    auto last = Clock::now();
+    auto mark = [&](double& stage) {  // add the time since the previous mark to this stage
+        if (!profile) return;
+        CUDA_OK(cudaDeviceSynchronize());
+        auto now = Clock::now();
+        stage += std::chrono::duration<double, std::milli>(now - last).count();
+        last = now;
+    };
     const size_t smem = (size_t)d_ * (UT + IT) * sizeof(float);
     const bool sampled = n_ > CAP;  // a small catalog fits in the buffers, so nothing needs filtering
     const int n_sample = std::min(n_, SAMPLE_TILES * IT);
@@ -218,15 +229,17 @@ TopKStats TopKIndex::search(const float* users, int n_total, int k, int32_t* out
         CUDA_OK(cudaMalloc((void**)&out_idx_, (size_t)max_batch_ * k * sizeof(int32_t)));
         CUDA_OK(cudaMalloc((void**)&out_score_, (size_t)max_batch_ * k * sizeof(float)));
     }
-    auto pass = [&](int n, int tiles, int n_items, int keep) {
+    auto pass = [&](int n, int tiles, int n_items, int keep, double& score_stage, double& sort_stage) {
         CUDA_OK(cudaMemset(count_, 0, (size_t)n * sizeof(uint32_t)));
         const int ub = (n + UT - 1) / UT;
         const int per_block = std::max(1, std::min(256, (tiles + 63) / 64));
         const int ib = (tiles + per_block - 1) / per_block;
         score_filter<<<dim3(ub, ib), THREADS, smem>>>((const float4*)users_, (const float4*)items_, perm_, n, n_items, d_,
                                                       per_block, tiles, theta_, count_, cand_);
+        mark(score_stage);
         sort_candidates<<<n, SORT_THREADS, CAP * sizeof(uint64_t)>>>(count_, cand_, n, keep);
         CUDA_OK(cudaGetLastError());
+        mark(sort_stage);
     };
     for (int begin = 0; begin < n_total; begin += max_batch_) {
         const int n = std::min(max_batch_, n_total - begin);
@@ -251,7 +264,8 @@ TopKStats TopKIndex::search(const float* users, int n_total, int k, int32_t* out
             CUDA_OK(cudaMemset(theta_, 0, (size_t)m * sizeof(uint64_t)));
             if (sampled) {
                 if (attempt == 0) {
-                    pass(m, SAMPLE_TILES, n_sample, SAMPLE_KEEP);
+                    mark(stats.other_ms);
+                    pass(m, SAMPLE_TILES, n_sample, SAMPLE_KEEP, stats.sample_ms, stats.sample_ms);
                     copy_sample<<<(m * SAMPLE_KEEP + 255) / 256, 256>>>(cand_, (uint64_t*)sample_, m);
                 }
                 theta.resize(m);
@@ -266,7 +280,8 @@ TopKStats TopKIndex::search(const float* users, int n_total, int k, int32_t* out
                 }
                 CUDA_OK(cudaMemcpy(theta_, theta.data(), m * sizeof(uint64_t), cudaMemcpyHostToDevice));
             }
-            pass(m, tiles_, n_, k);
+            mark(stats.other_ms);
+            pass(m, tiles_, n_, k, stats.score_ms, stats.sort_ms);
             stats.passes++;
             emit<<<(m * k + 255) / 256, 256>>>(cand_, rows_, count_, m, k, idx, score);
             count.resize(m);
@@ -289,5 +304,6 @@ TopKStats TopKIndex::search(const float* users, int n_total, int k, int32_t* out
         }
     }
     CUDA_OK(cudaDeviceSynchronize());
+    mark(stats.other_ms);
     return stats;
 }

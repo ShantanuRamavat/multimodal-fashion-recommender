@@ -60,7 +60,8 @@ def ranking() -> str:
 
 RERANKERS = [("none", "No reranker"), ("zeroshot", "Language model, not tuned"), ("lora", "Tuned (QLoRA), shown the ranker's order"),
              ("lora_hidden", "Tuned (QLoRA), ranker's order hidden"),
-             ("student", "Small model distilled from the tuned one"), ("student_labels_only", "Same small model, purchases only")]
+             ("student", "Small model distilled from the first tuned model"),
+             ("student_hidden", "Small model distilled from the second (order hidden)"), ("student_labels_only", "Same small model, purchases only")]
 
 
 def reranking() -> str:

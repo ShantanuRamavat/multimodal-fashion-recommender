@@ -5,6 +5,7 @@ FAISS with GPU support on Windows comes from conda-forge, so each engine runs in
 Usage:
     python native/topk/benchmark.py check                       # correctness before speed
     python native/topk/benchmark.py run --engine torch|cuda|faiss
+    python native/topk/benchmark.py profile                     # time per stage of the kernel
     python native/topk/benchmark.py report
 """
 import argparse
@@ -211,6 +212,37 @@ def check() -> dict:
     return out
 
 
+def profile() -> None:
+    """Where the time of one device-to-device search goes, and how close the scoring pass is to the hardware."""
+    import torch
+
+    sys.path.insert(0, str(HERE / "build"))
+    import mfr_topk
+
+    items, users = data()
+    out = {}
+    for b in (1, 64, 1024):
+        index = mfr_topk.TopKIndex(items, max_batch=b)
+        index.profile = True
+        u = torch.from_numpy(users[:b]).cuda()
+        i = torch.empty((b, K), dtype=torch.int32, device="cuda")
+        s = torch.empty((b, K), dtype=torch.float32, device="cuda")
+        runs, clocks = [], []
+        for r in range(60):
+            st = index.search_device(u.data_ptr(), b, K, i.data_ptr(), s.data_ptr())
+            runs.append([st.sample_ms, st.score_ms, st.sort_ms, st.other_ms])
+            if r % 20 == 19:
+                clocks.append(float(subprocess.run(["nvidia-smi", "--query-gpu=clocks.sm", "--format=csv,noheader,nounits"],
+                                                   capture_output=True, text=True).stdout))
+        ms = dict(zip(("sample", "score", "sort", "other"), np.median(runs[5:], 0).tolist(), strict=True))
+        blocks = -(-b // 64)
+        out[b] = {"ms": ms, "score_share": ms["score"] / sum(ms.values()), "device_mb": index.device_bytes / 2**20,
+                  "score_gflops": 2 * b * items.size / ms["score"] / 1e6,
+                  "score_item_reads_gb_per_s": blocks * items.nbytes / ms["score"] / 1e6, "sm_clock_mhz": max(clocks)}
+        print(b, json.dumps(out[b]), flush=True)
+    (WORK / "profile.json").write_text(json.dumps(out))
+
+
 def report() -> None:
     sys.path.insert(0, str(ROOT / "src"))
     from mfr.config import save_result
@@ -220,13 +252,13 @@ def report() -> None:
     ratio = {n: {e: b["cuda"][str(n)]["qps"] / b[e][str(n)]["qps"] for e in b if e != "cuda"} for n in BATCHES}
     items, _ = data()
     out = {"gpu": gpu, "items": len(items), "dim": items.shape[1], "k": K, "engines": b, "speedup_over": ratio,
-           "check": json.loads((WORK / "check.json").read_text())}
+           "check": json.loads((WORK / "check.json").read_text()), "profile": json.loads((WORK / "profile.json").read_text())}
     print(save_result("topk_kernel", out).read_text())
 
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser()
-    p.add_argument("cmd", choices=["check", "run", "report"])
+    p.add_argument("cmd", choices=["check", "run", "profile", "report"])
     p.add_argument("--engine", choices=list(ENGINES))
     p.add_argument("--seconds", type=float, default=3)
     a = p.parse_args()
@@ -234,5 +266,7 @@ if __name__ == "__main__":
         sys.exit(0 if check()["passed"] else 1)
     if a.cmd == "run":
         run(a.engine, a.seconds)
+    elif a.cmd == "profile":
+        profile()
     else:
         report()

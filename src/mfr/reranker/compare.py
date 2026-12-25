@@ -42,10 +42,11 @@ def main() -> None:
         m.load_state_dict(torch.load(MODELS / f"{file}.pt", weights_only=True, map_location="cpu"))
         return m.to(dev).eval()
 
-    nets = {"student": student("student"), "student_labels_only": student("student_labels_only")}
+    names = [n for n in ("student", "student_hidden", "student_labels_only") if (MODELS / f"{n}.pt").exists()]
+    nets = {n: student(n) for n in names}
     out, test_vals = {"gpu_usd_per_hour_assumed": GPU_USD_PER_HOUR, "versions": {}}, {}
     llms = [n for n in ("zeroshot", "lora", "lora_hidden") if (DATA / "reranker" / f"{n}_test.npz").exists()]
-    for name in ("none", *llms, "student", "student_labels_only"):
+    for name in ("none", *llms, *names):
         m = nets.get(name)
         scores = {}
         for win in ("val", "test"):
@@ -80,8 +81,8 @@ def main() -> None:
         w = out["versions"][name]["blend_weight"]
         everyone[name] = ap(s, RD.blend(s.scores, ST.predict(m.to(dev), s, vec), w))
     out["all_test_customers"] = {f"{a} - {b}": {k: frozen.paired_diff_ci(everyone[a][k], everyone[b][k]) for k in everyone[a]}
-                                 for a, b in (("student", "none"), ("student_labels_only", "none"),
-                                              ("student", "student_labels_only"))}
+                                 for a, b in (*((n, "none") for n in names),
+                                              *((n, "student_labels_only") for n in names[:-1]))}
     base = test_vals["none"]
     for name, v in test_vals.items():
         if name != "none":

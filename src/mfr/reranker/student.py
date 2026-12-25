@@ -106,6 +106,7 @@ def latency(m: Student, s: RD.RerankSet, vec: np.ndarray, dev: str, n: int = 500
 def main() -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--teacher", default="teacher", help="file under data/reranker with scores for rank_train customers")
+    p.add_argument("--out", default="student", help="name of the distilled model")
     a = p.parse_args()
     z = np.load(DATA / "reranker" / f"{a.teacher}.npz")
     s = RD.cached("rank_train", len(z["customers"]), 23)
@@ -116,9 +117,10 @@ def main() -> None:
     cut = RD.RerankSet(**{**s.__dict__, **{k: getattr(s, k)[ok] for k in
                                           ("customers", "items", "scores", "labels", "hist_items", "hist_days", "age")}})
     m = fit(cut, z["scores"][ok], vec)
-    torch.save(m.state_dict(), MODELS / "student.pt")
+    torch.save(m.state_dict(), MODELS / f"{a.out}.pt")
     # Control: same requests and network, purchases only. The gap between the two is what the language model taught.
-    torch.save(fit(cut, None, vec).state_dict(), MODELS / "student_labels_only.pt")
+    if a.out == "student":
+        torch.save(fit(cut, None, vec).state_dict(), MODELS / "student_labels_only.pt")
     print(f"student parameters: {sum(x.numel() for x in m.parameters()):,}")
 
 

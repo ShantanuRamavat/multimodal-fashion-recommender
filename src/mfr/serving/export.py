@@ -105,8 +105,10 @@ def main() -> None:
          out / "user_tower.onnx", ("hist_vec", "hist_mask", "gap", "age", "month"))
     onnx(SeqNet(seq), (torch.randn(b, seq.max_len, seq.dim), torch.zeros(b, seq.max_len, dtype=torch.bool),
                        torch.ones(b, seq.max_len, dtype=torch.long)), out / "sequence.onnx", ("vec", "pad", "gap"))
+    # The student of the later round, whose teacher had to read the products, when there is one
+    student = "student_hidden" if (MODELS / "student_hidden.pt").exists() else "student"
     st = Student(1024)
-    st.load_state_dict(torch.load(MODELS / "student.pt", weights_only=True, map_location="cpu"))
+    st.load_state_dict(torch.load(MODELS / f"{student}.pt", weights_only=True, map_location="cpu"))
     onnx(st, (torch.randn(b, 20, 1024), torch.zeros(b, 20, dtype=torch.bool), torch.ones(b, 20, dtype=torch.long),
               torch.randn(b, 50, 1024), torch.randn(b, 50)), out / "student.onnx",
          ("hist", "hist_pad", "gap", "cand", "ranker_z"))
@@ -116,9 +118,9 @@ def main() -> None:
     shutil.copyfile(MODELS / "gbm_full.txt", out / "gbm.txt")  # byte copy: LightGBM finds trees by byte offset
     cmp_file = DATA.parent / "results" / "reranker_comparison.json"
     cmp = json.loads(cmp_file.read_text()) if cmp_file.exists() else None
-    weight = cmp["versions"]["student"]["blend_weight"] if cmp else 0.5
+    weight = cmp["versions"][student]["blend_weight"] if cmp else 0.5
     # Serve the reranker only if it beat the ranker's own order with 95% confidence
-    earned = cmp is None or cmp["all_test_customers"]["student - none"]["map12"]["lo"] > 0
+    earned = cmp is None or cmp["all_test_customers"][f"{student} - none"]["map12"]["lo"] > 0
     (out / "meta.json").write_text(json.dumps({"version": a.version, "asof": TEST_START, "hist_len": L,
                                                "seq_len": seq.max_len, "dim": dim, "seq_dim": seq.dim,
                                                "month": D.season(TEST_START), "blend_weight": weight, "rerank": earned}))
