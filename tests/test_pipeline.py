@@ -95,3 +95,55 @@ def test_split_keeps_variants_together():
     s = split(code)
     assert (s.reshape(-1, 3) == s.reshape(-1, 3)[:, :1]).all()
     assert abs((s == 0).mean() - 0.8) < 0.03
+
+
+@pytest.mark.parametrize("gain", [0.05, -0.05])
+def test_replay_resumes_after_an_interruption(tmp_path, monkeypatch, gain):
+    """Stopped in the middle of a week, the replay repeats that week only and ends the same as an unbroken one."""
+    pytest.importorskip("mlflow")
+    from mfr.pipeline import retrain
+
+    fits: list[int] = []
+    stop_at = [None]
+
+    class Stub:
+        def __init__(self, cfg, end):
+            self.end, self.skill = end, 0.2
+
+        def fit(self, weeks, epochs, lr=None):
+            fits.append(self.end)
+            if len(fits) == stop_at[0]:
+                raise KeyboardInterrupt
+            self.skill += gain
+
+        def save(self, name):
+            (retrain.MODELS / f"two_tower_{name}.pt").write_text(str(self.skill))
+
+        def restore(self, name):
+            self.skill = float((retrain.MODELS / f"two_tower_{name}.pt").read_text())
+
+    def run(name, stop):
+        root = tmp_path / name
+        root.mkdir()
+        monkeypatch.setattr(retrain, "DATA", root)
+        monkeypatch.setattr(retrain, "MODELS", root)
+        monkeypatch.setattr(retrain, "Trainer", Stub)
+        monkeypatch.setattr(retrain, "save_result", lambda *a: None)
+        monkeypatch.setattr(retrain, "evaluate", lambda tr, start: {
+            k: np.random.default_rng(start).random(400) * 0.01 + tr.skill for k in ("overall", "new_customers", "new_products")})
+        fits.clear()
+        stop_at[0] = stop
+        if stop:
+            with pytest.raises(KeyboardInterrupt):
+                retrain.replay(4)
+            stop_at[0] = None
+        out = retrain.replay(4)
+        return [(w["week"], w["promoted"], w["metrics"]) for w in out["weeks"]], out["rollback_drill"], list(fits)
+
+    whole, drill, n = run("whole", None)
+    resumed, _, m = run("resumed", 3)
+    assert whole == resumed and len(whole) == 3
+    assert len(m) == len(n) + 1
+    assert all(p == (gain > 0) for _, p, _ in whole)
+    assert (drill is None) == (gain < 0)
+    assert drill is None or drill["restored"]

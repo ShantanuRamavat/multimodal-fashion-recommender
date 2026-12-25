@@ -16,7 +16,7 @@ import torch
 from PIL import Image
 
 from mfr.attributes import schema as S
-from mfr.attributes.grammar import Grammar
+from mfr.attributes.grammar import Grammar, decode
 from mfr.config import EMB, FP16, MODELS
 from mfr.data import load
 from mfr.data.images import ImagePack
@@ -88,6 +88,10 @@ class Extractor:
         eos = self.proc.tokenizer.convert_tokens_to_ids("<end_of_utterance>")
         out = self.model.generate(**x, max_new_tokens=max_new, do_sample=False, eos_token_id=eos, **kw)
         return self.proc.batch_decode(out[:, n:], skip_special_tokens=True)
+
+    def generate_fast(self, idx, prompt: str, grammar: Grammar) -> list[str]:
+        """Same answers as `generate` with a grammar, with fewer model steps."""
+        return self.proc.batch_decode(decode(self.model, self.batch(idx, prompt), grammar), skip_special_tokens=True)
 
     def grammar(self) -> Grammar:
         t = self.proc.tokenizer
@@ -191,6 +195,11 @@ def main() -> None:
         for g in (None, ex.grammar()):
             out, s = run(ex, r, prompt, g, a.batch)
             print("constrained" if g else "free", f"{s * 1e3:.0f} ms/photo", out[:3])
+        t0 = time.time()
+        fast = [t for i in range(0, len(r), a.batch) for t in ex.generate_fast(r[i:i + a.batch], prompt, g)]
+        sec = (time.time() - t0) / len(r)
+        same = np.mean([x.strip() == y.strip() for x, y in zip(fast, out, strict=True)])
+        print("fast", f"{sec * 1e3:.0f} ms/photo, {same:.1%} the same as constrained")
         return
     name = "tuned" if a.adapter else "zeroshot"
     if a.cmd == "eval":
@@ -213,7 +222,7 @@ def main() -> None:
     with open(part, "a") as f:
         for i in range(0, len(rows), a.batch):
             idx = rows[i:i + a.batch]
-            for j, t in zip(idx, ex.generate(idx, prompt, g), strict=True):
+            for j, t in zip(idx, ex.generate_fast(idx, prompt, g), strict=True):
                 f.write(json.dumps({"a": int(j), "text": t.strip()}) + "\n")
             f.flush()
             if (i // a.batch) % 100 == 99:

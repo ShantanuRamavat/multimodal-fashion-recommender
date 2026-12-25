@@ -43,6 +43,12 @@ def evaluate(tr: Trainer, start: int) -> dict[str, np.ndarray]:
     return {"overall": all_rows, "new_customers": all_rows[seg["new_customers"]], "new_products": new}
 
 
+def write_state(path, state: dict) -> None:
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(state))
+    tmp.replace(path)
+
+
 def replay(n_weeks: int, base_weeks: int = 12, base_epochs: float = 1.5) -> dict:
     import mlflow
 
@@ -50,18 +56,25 @@ def replay(n_weeks: int, base_weeks: int = 12, base_epochs: float = 1.5) -> dict
     mlflow.set_experiment("weekly-retrain")
     reg = Registry(DATA / "registry")
     starts = [TEST_START - 7 * i for i in range(n_weeks, 0, -1)]  # the final test week is never used by the gate
-    log = []
-
-    tr = Trainer(TowerConfig(), starts[0])
-    tr.fit(base_weeks, base_epochs)
-    first = f"{date_of(starts[0])}-{time.strftime('%H%M%S')}"
-    tr.save("weekly_champion")
-    reg.register(first, {"two_tower.pt": MODELS / "two_tower_weekly_champion.pt"}, {})
-    reg.promote(first, "initial model")
-    champion = Trainer(TowerConfig(), starts[0])
+    # A replay takes hours, so each finished week is kept and an interrupted run carries on from there
+    state_file = DATA / "registry" / "replay_state.json"
+    plan = {"weeks": n_weeks, "base_weeks": base_weeks, "base_epochs": base_epochs}
+    state = json.loads(state_file.read_text()) if state_file.exists() else {}
+    if state.get("plan") != plan:
+        tr = Trainer(TowerConfig(), starts[0])
+        tr.fit(base_weeks, base_epochs)
+        first = f"{date_of(starts[0])}-{time.strftime('%H%M%S')}"
+        tr.save("weekly_champion")
+        reg.register(first, {"two_tower.pt": MODELS / "two_tower_weekly_champion.pt"}, {})
+        reg.promote(first, "initial model")
+        state = {"plan": plan, "champion_start": starts[0], "log": []}
+        write_state(state_file, state)
+        del tr
+    log = state["log"]
+    champion = Trainer(TowerConfig(), state["champion_start"])
     champion.restore("weekly_champion")
 
-    for start in starts[1:]:
+    for start in starts[1 + len(log):]:
         t0 = time.time()
         with mlflow.start_run(run_name=str(date_of(start))):
             # Continue from the champion on the newest weeks
@@ -79,17 +92,23 @@ def replay(n_weeks: int, base_weeks: int = 12, base_epochs: float = 1.5) -> dict
                 reg.promote(version, "passed the gate")
                 tr.save("weekly_champion")
                 champion = tr
+                state["champion_start"] = start
             mlflow.log_params({"week": str(date_of(start)), "trained_before": str(date_of(start))})
             mlflow.log_metrics({**metrics, "promoted": float(d.promote), "seconds": time.time() - t0})
             log.append({"week": str(date_of(start)), "version": version, "promoted": d.promote, "reasons": d.reasons,
                         "metrics": metrics, "seconds": time.time() - t0})
+            write_state(state_file, state)
             print(json.dumps(log[-1]), flush=True)
-    before = reg.champion()
-    back = reg.rollback("rollback drill")
-    reg.promote(before, "drill finished")
+    drill = None  # with no promotion there is no earlier version to return to
+    if any(x["promoted"] for x in log):
+        before = reg.champion()
+        back = reg.rollback("rollback drill")
+        reg.promote(before, "drill finished")
+        drill = {"from": before, "to": back, "restored": reg.champion() == before}
     out = {"metric": f"recall@{SCALE_K}", "weeks": log, "promotions": sum(x["promoted"] for x in log),
-           "rollback_drill": {"from": before, "to": back, "restored": reg.champion() == before}}
+           "rollback_drill": drill}
     save_result("weekly_retrain", out)
+    state_file.unlink()
     return out
 
 

@@ -2,6 +2,7 @@
 -r requirements-serve.txt
 torch>=2.6
 onnx>=1.17
+transformers>=5
 pyarrow>=17
 scikit-learn>=1.5
 pytest>=8
