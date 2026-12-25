@@ -20,7 +20,6 @@ class ImagePack:
         idx = np.load(index)
         self.where = {int(a): (int(o), int(n)) for a, o, n in idx}
         self.path = pack
-        self.data = np.memmap(pack, np.uint8, "r")
 
     def warm(self) -> None:
         """Read the file once from start to end, so later random reads come from the system's file cache."""
@@ -36,7 +35,10 @@ class ImagePack:
 
     def raw(self, article_id: int) -> bytes:
         o, n = self.where[int(article_id)]
-        return self.data[o:o + n].tobytes()
+        # Plain reads, not a memory map: mapped pages count as this process's memory, cached file pages do not
+        with open(self.path, "rb", buffering=0) as f:
+            f.seek(o)
+            return f.read(n)
 
     def open(self, article_id: int) -> Image.Image:
         return Image.open(io.BytesIO(self.raw(article_id))).convert("RGB")
