@@ -116,7 +116,7 @@ def score(model: Reranker, s: RD.RerankSet, part=None, warmup: int = 5, shuffle:
 
 def train(n: int, n_cand: int, lr: float, accum: int, epochs: int = 1, hide_order: bool = False) -> None:
     path = HIDDEN if hide_order else ADAPTER
-    s = RD.get("rank_train", n=n, need_positive=True, seed=11)
+    s = RD.cached("rank_train", n, 11, need_positive=True)
     text = ItemText.from_articles(load.articles())
     model = Reranker(train=True)
     params = [p for p in model.parameters() if p.requires_grad]

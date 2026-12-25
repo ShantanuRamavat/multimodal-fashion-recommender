@@ -51,11 +51,11 @@ def get(window: str, tag: str = "full", n: int | None = None, need_positive: boo
                      subset(truth, cust[rows]))
 
 
-def cached(window: str, n: int, seed: int = 7) -> RerankSet:
+def cached(window: str, n: int, seed: int = 7, need_positive: bool = False) -> RerankSet:
     """`get`, saved to disk. Reading the full purchase history takes gigabytes that a scoring run needs for the model."""
-    f = DATA / "reranker" / f"set_{window}_{n}_{seed}.npz"
+    f = DATA / "reranker" / f"set_{window}_{n}_{seed}{'_pos' if need_positive else ''}.npz"
     if not f.exists() or f.stat().st_mtime < (CAND / f"ranked_full_{window}.npz").stat().st_mtime:
-        s = get(window, n=n, seed=seed)
+        s = get(window, n=n, seed=seed, need_positive=need_positive)
         f.parent.mkdir(parents=True, exist_ok=True)
         arrays = {k: v for k, v in vars(s).items() if isinstance(v, np.ndarray)}
         np.savez(f, **arrays, **{f"truth_{k}": v for k, v in vars(s.truth).items()})
