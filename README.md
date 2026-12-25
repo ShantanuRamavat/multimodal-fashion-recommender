@@ -54,6 +54,8 @@ Costs assume a cloud GPU at $0.526 an hour, fully used. Latency was measured on 
 
 Accuracy is measured against H&M's own catalogue labels. Without a forced schema, the untuned model never returned valid JSON and the tuned model always did.
 
+Do these attributes help retrieval? Take away the text and the catalogue fields, and recall@500 is 0.364. Add the attributes read from photos, and it is 0.381, a clear gain. For new products it goes from 0.0155 to 0.0176, but the two intervals overlap, so that may be chance. The real catalogue fields and text are still better (0.407 overall, 0.039 for new products).
+
 | Exact top-500 search over 105,542 products | PyTorch | FAISS | CUDA kernel in this repo |
 | --- | --- | --- | --- |
 | 1 customer per batch | **1,495** | 1,016 | 667 |

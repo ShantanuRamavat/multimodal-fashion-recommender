@@ -11,7 +11,7 @@ Square brackets are 95% confidence intervals from resampling customers. New item
 | Without popularity correction | 0.1019 [0.1002, 0.1037] | 0.2560 [0.2535, 0.2588] | 0.0358 [0.0321, 0.0396] | 0.1146 [0.1080, 0.1211] |
 | Without random ID dropout | 0.1828 [0.1806, 0.1849] | 0.4113 [0.4084, 0.4141] | 0.0058 [0.0044, 0.0074] | 0.0381 [0.0343, 0.0422] |
 | No text, no catalogue fields | 0.1519 [0.1497, 0.1540] | 0.3642 [0.3613, 0.3670] | 0.0007 [0.0002, 0.0013] | 0.0155 [0.0132, 0.0183] |
-| No text, attributes read from photos | not run | not run | not run | not run |
+| No text, attributes read from photos | 0.1611 [0.1589, 0.1632] | 0.3808 [0.3778, 0.3836] | 0.0008 [0.0002, 0.0014] | 0.0176 [0.0150, 0.0202] |
 
 | Ranking, final week | MAP@12 | NDCG@12 | Catalogue shown |
 | --- | --- | --- | --- |
