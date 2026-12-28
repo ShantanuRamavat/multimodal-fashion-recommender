@@ -1,0 +1,28 @@
+{
+  "eval_code_sha256": "9b2a7d235a761fed36c363bb8fece1c1d55e0b466b20b456b182e5be3c3d61f8",
+  "reviewed": 200,
+  "overall": {
+    "model": 114,
+    "both": 29,
+    "neither": 2,
+    "catalogue": 55
+  },
+  "by_field": {
+    "color": {
+      "both": 19,
+      "catalogue": 18,
+      "model": 31,
+      "neither": 2
+    },
+    "garment_type": {
+      "model": 41,
+      "catalogue": 21,
+      "both": 5
+    },
+    "pattern": {
+      "both": 5,
+      "model": 42,
+      "catalogue": 16
+    }
+  }
+}

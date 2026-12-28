@@ -98,6 +98,16 @@ def attributes() -> str:
                   "Garment type accuracy", "Mean macro F1", "Invalid JSON without the schema"], rows)
 
 
+def review() -> str:
+    d = get("attribute_review")
+    if not d:
+        return "Hand review of disagreements with the catalogue: not run."
+    names = (("model", "The model"), ("catalogue", "The catalogue"), ("both", "Both are fair"), ("neither", "Neither"))
+    groups = [d["by_field"][f] for f in ("color", "pattern", "garment_type")] + [d["overall"]]
+    return table([f"Hand review, {d['reviewed']} disagreements: who was right?", "Colour", "Pattern", "Garment type", "All"],
+                 [[label, *(str(g.get(key, 0)) for g in groups)] for key, label in names])
+
+
 def kernel() -> str:
     d = get("topk_kernel") or {}
     eng = d.get("engines", {})
@@ -129,7 +139,7 @@ def weekly() -> str:
 
 def main() -> None:
     text = ("Square brackets are 95% confidence intervals from resampling customers. "
-            "New items had fewer than 5 purchases before the test week.\n\n" + retrieval() + "\n\n" + ranking() + "\n\n" + reranking() + "\n\n" + "\n\n".join(f() for f in (attributes, kernel, serving, weekly)) + "\n")
+            "New items had fewer than 5 purchases before the test week.\n\n" + retrieval() + "\n\n" + ranking() + "\n\n" + reranking() + "\n\n" + "\n\n".join(f() for f in (attributes, review, kernel, serving, weekly)) + "\n")
     (R / "TABLES.md").write_text(text, encoding="utf8", newline="\n")
     print(text)
 

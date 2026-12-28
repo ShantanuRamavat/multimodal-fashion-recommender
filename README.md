@@ -52,6 +52,17 @@ Costs assume a cloud GPU at $0.526 an hour, fully used. Latency was measured on 
 
 Accuracy is measured against H&M's own catalogue labels. Without a forced schema, the untuned model never returned valid JSON and the tuned model always did.
 
+**Those labels are often wrong.** I judged 200 photos by hand, picked at random from the 678 cases where the tuned model and the catalogue disagree:
+
+| Who was right? | Colour (70) | Pattern (63) | Garment type (67) | All (200) |
+| --- | --- | --- | --- | --- |
+| The model | 31 | 42 | 41 | **114 (57%)** |
+| The catalogue | 18 | 16 | 21 | 55 (28%) |
+| Both are fair | 19 | 5 | 5 | 29 (15%) |
+| Neither | 2 | 0 | 0 | 2 (1%) |
+
+The model was right in 57% of them (interval 50% to 64%), so the accuracy scores above are too low. I did not review the linear classifier's disagreements, so I can't say which of the two is better against the truth. One person judged, and could see which label came from where.
+
 Do these attributes help retrieval? Take away the text and the catalogue fields, and recall@500 is 0.364. Add the attributes read from photos, and it is 0.381, a clear gain. For new products it goes from 0.0155 to 0.0176, but the two intervals overlap, so that may be chance. The real catalogue fields and text are still better (0.407 overall, 0.039 for new products).
 
 | Exact top-500 search over 105,542 products | PyTorch | FAISS | CUDA kernel in this repo |
@@ -80,7 +91,7 @@ If Redis goes down, one request waits 50 ms and the rest skip the cache. If the 
 
 - **The promotion gate was too strict.** Its rule for new products compares two very small numbers. In the first week it rejected a better model because recall@100 went from 0.0014 to 0.0005 among 7,505 customers, which is like finding products for 3 or 4 customers where the old model found them for 10. By the fourth week the model in use had fallen to 0.100, against 0.177 for the retrained one. The rule should ask whether the loss is larger than chance, as the overall rule does. I have left it as it was, since changing it after seeing these results would make the replay look better than it was.
 - **The first language model reranker learned to copy.** Its prompt listed products in the ranker's order, and it put the ranker's first product first 99.9% of the time. With the list shuffled, its scores followed the shown position (correlation 0.89) and its MAP@12 was no better than a random order. The distilled version was 0.4% worse than no reranker (interval 0.1% to 0.7%, all 68,984 customers). Tuning again with the order hidden fixed the copying: alone it now scores 0.0282, where a random order scores 0.0097. It still adds nothing measurable to the ranker.
-- **A vision-language model was the wrong tool for the attributes.** A linear classifier on CLIP vectors is more accurate on all three fields and much cheaper.
+- **A vision-language model was not needed for the attributes.** A linear classifier on CLIP vectors agrees with the catalogue more often on all three fields and is much cheaper.
 - **The sequence transformer adds nothing** once the ranker has the two-tower score (-0.8% MAP@12 on the final week).
 - **Random ID dropout did not help new products** here. Results are the same or slightly better without it.
 - **The simulated A/B test says the new system loses**, by 10.8% (interval 8.8% to 12.8%). In the real purchases of the same week, the opposite holds: 16.0% of customers bought something from the new system's list, against 14.3% for the baseline. The simulated shoppers respond mostly to popularity and price and cannot see style, so I trust the real purchases more. It is a good reminder of how far a simulation can be from the truth.

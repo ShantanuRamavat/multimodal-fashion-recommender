@@ -85,5 +85,6 @@ It is slower than PyTorch at 1 and 8 customers per batch, because it always does
 
 - **No vLLM.** It needs Linux and does best with more memory than the 4 GB on this laptop's GPU. The language model was run with Hugging Face Transformers in 4-bit. Its latency of 2.4 seconds would be lower on a better setup, but quality is the reason it is not used, and faster serving would not change that.
 - **Small language models.** I chose Qwen2.5-1.5B and SmolVLM-256M to fit in 4 GB. A larger model might do better, and I have not tested one.
-- **A linear classifier beats the vision-language model.** On CLIP photo vectors it is more accurate for colour, pattern and garment type, and far cheaper. I would use it in production.
+- **A linear classifier instead of the vision-language model.** On CLIP photo vectors it agrees with H&M's labels more often for colour, pattern and garment type, and it is far cheaper. I would start with it in production.
+- **The labels are not the truth.** I judged 200 random cases where the vision-language model and the catalogue disagree. The model was right in 114, the catalogue in 55, both were fair in 29 and neither in 2. Accuracy against the catalogue therefore understates the model. To compare it fairly with the linear classifier, I would have to review that one's disagreements too, ideally without showing which label came from where.
 - **The evaluation code was frozen first.** It was written before any deep model was trained, and a test fails if the file changes.

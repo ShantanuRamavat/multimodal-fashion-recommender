@@ -44,6 +44,13 @@ Cost assumes a cloud GPU at $0.526 per hour, fully used. Latency was measured on
 | CLIP, not tuned | 0.544 [0.512, 0.571] | 0.378 [0.345, 0.407] | 0.705 [0.678, 0.733] | 0.454 |  |
 | Linear classifier on CLIP photo vectors | 0.824 [0.802, 0.845] | 0.788 [0.762, 0.813] | 0.829 [0.805, 0.851] | 0.638 |  |
 
+| Hand review, 200 disagreements: who was right? | Colour | Pattern | Garment type | All |
+| --- | --- | --- | --- | --- |
+| The model | 31 | 42 | 41 | 114 |
+| The catalogue | 18 | 16 | 21 | 55 |
+| Both are fair | 19 | 5 | 5 | 29 |
+| Neither | 2 | 0 | 0 | 2 |
+
 | Exact top-500 search, customers per batch | PyTorch, customers/s (GPU memory) | FAISS | This project's CUDA kernel |
 | --- | --- | --- | --- |
 | 1 | 1,495 (142 MB) | 1,016 (178 MB) | 667 (108 MB) |
