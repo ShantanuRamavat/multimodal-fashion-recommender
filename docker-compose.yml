@@ -12,7 +12,7 @@ services:
       ORT_THREADS: "2"
       RERANK: ${RERANK:-}
       KAFKA_BOOTSTRAP: ${KAFKA_BOOTSTRAP:-}
-    volumes: ["./data/bundle:/app/bundle:ro"]
+    volumes: ["./data/bundle:/app/bundle:ro", "./data/batch:/app/data/batch:ro"]
     depends_on: { redis: { condition: service_healthy } }
     mem_limit: 3g
   redis:

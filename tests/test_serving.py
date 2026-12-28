@@ -85,17 +85,54 @@ def test_total_failure_returns_popular(engine):
 
 
 def test_redis_outage_is_not_fatal(engine):
+    from mfr.serving.engine import BoundedCache
+
     class Down:
-        def get(self, k):
+        def get(self, *a, **k):
             raise ConnectionError
 
         set = get
 
-    engine.cache = Down()
+    engine.cache = BoundedCache(Down())
     assert engine.recommend(2).source == "reranker"
 
 
-def test_http_api(engine):
+def test_hanging_redis_does_not_hold_up_requests(engine):
+    """A lost host can block on its name for seconds. Only the first request may wait, and only briefly."""
+    from mfr.serving.engine import BoundedCache
+
+    calls = []
+
+    class Hangs:
+        def get(self, *a, **k):
+            calls.append(1)
+            time.sleep(1.5)
+
+        set = get
+
+    engine.cache = BoundedCache(Hangs())
+    for c in range(3):
+        t0 = time.perf_counter()
+        engine.user_vector(c)
+        assert time.perf_counter() - t0 < 0.5
+    assert len(calls) == 1  # the others skipped the cache
+
+
+def test_batch_must_come_from_the_same_bundle(engine, tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from mfr.serving.app import create_app
+
+    f = tmp_path / "batch.npz"
+    monkeypatch.setenv("MFR_BATCH", str(f))
+    for version, status in ((engine.meta["version"], 200), ("another", 404)):
+        np.savez(f, items=np.arange(1200).reshape(100, 12) % 600, created="now", bundle=version)
+        with TestClient(create_app(engine)) as c:
+            assert c.get("/batch/3").status_code == status
+
+
+def test_http_api(engine, tmp_path, monkeypatch):
+    monkeypatch.setenv("MFR_BATCH", str(tmp_path / "none.npz"))
     from fastapi.testclient import TestClient
 
     from mfr.serving.app import create_app

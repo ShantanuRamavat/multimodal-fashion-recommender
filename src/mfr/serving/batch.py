@@ -3,6 +3,7 @@
 Usage: python -m mfr.serving.batch
 """
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -21,10 +22,11 @@ def main(limit: int | None = None, workers: int = 6) -> None:
         res = list(pool.map(eng.recommend, range(n)))
     out = DATA / "batch"
     out.mkdir(parents=True, exist_ok=True)
-    np.savez(out / "tmp.npz", items=np.array([r.items for r in res], np.int32), created=time.strftime("%Y-%m-%dT%H:%M:%S"))
+    np.savez(out / "tmp.npz", items=np.array([r.items for r in res], np.int32), created=time.strftime("%Y-%m-%dT%H:%M:%S"),
+             bundle=eng.meta["version"])
     (out / "tmp.npz").replace(out / "recommendations.npz")  # readers never see a half-written file
     print(f"{n} customers in {time.time() - t0:.0f}s; sources: "
-          f"{dict(zip(*np.unique([r.source for r in res], return_counts=True), strict=True))}")
+          f"{dict(Counter(r.source for r in res))}")
 
 
 if __name__ == "__main__":

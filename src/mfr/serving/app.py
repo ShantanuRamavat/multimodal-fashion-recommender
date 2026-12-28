@@ -77,6 +77,17 @@ def producer(bootstrap: str | None):
     return Producer({"bootstrap.servers": bootstrap, "linger.ms": 20, "queue.buffering.max.messages": 200000})
 
 
+def load_batch(path: Path, version: str) -> dict | None:
+    """Rows and items are positions in one bundle, so a batch made from another bundle would show the wrong products."""
+    if not path.exists():
+        return None
+    batch = dict(np.load(path))
+    if str(batch.get("bundle")) != version:
+        log.warning("batch results ignored: made from bundle %s, serving %s", batch.get("bundle"), version)
+        return None
+    return batch
+
+
 def create_app(engine: Engine | None = None) -> FastAPI:
     @asynccontextmanager
     async def life(app: FastAPI):
@@ -92,7 +103,7 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         app.state.health = Health(app.state.engine)
         app.state.kafka = producer(os.environ.get("KAFKA_BOOTSTRAP"))
         batch = Path(os.environ.get("MFR_BATCH", "data/batch/recommendations.npz"))
-        app.state.batch = dict(np.load(batch)) if batch.exists() else None
+        app.state.batch = load_batch(batch, app.state.engine.meta["version"])
         yield
 
     app = FastAPI(title="Multimodal fashion recommender", lifespan=life)

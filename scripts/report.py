@@ -113,7 +113,7 @@ def serving() -> str:
         if not d:
             rows.append([label] + ["not run"] * 4)
             continue
-        rows += [[label, r["concurrency"], f"{r['requests_per_s']:.1f}", f"{r['p50_ms']:.0f}", f"{r['p95_ms']:.0f}"] for r in d["runs"]]
+        rows += [[label, str(r["concurrency"]), f"{r['requests_per_s']:.1f}", f"{r['p50_ms']:.0f}", f"{r['p95_ms']:.0f}"] for r in d["runs"]]
     return (table(["API", "Requests in flight", "Requests/s", "p50 ms", "p95 ms"], rows)
             + "\n\nTarget, set before testing: p95 at or below 100 ms at 20 requests per second.")
 
@@ -121,14 +121,16 @@ def serving() -> str:
 def weekly() -> str:
     d = get("weekly_retrain") or {}
     rows = [[w["week"], f"{w['metrics']['overall_champion']:.4f}", f"{w['metrics']['overall_challenger']:.4f}",
+             f"{w['metrics']['new_products_champion']:.4f}", f"{w['metrics']['new_products_challenger']:.4f}",
              "promoted" if w["promoted"] else "kept the old model: " + "; ".join(w["reasons"])] for w in d.get("weeks", [])]
-    return table(["Week starting", "Recall@100, current model", "Recall@100, retrained", "Decision"], rows or [["not run"] * 4])
+    return table(["Week starting", "Recall@100, current model", "Recall@100, retrained", "New items, current", "New items, retrained", "Decision"],
+                 rows or [["not run"] * 6])
 
 
 def main() -> None:
     text = ("Square brackets are 95% confidence intervals from resampling customers. "
             "New items had fewer than 5 purchases before the test week.\n\n" + retrieval() + "\n\n" + ranking() + "\n\n" + reranking() + "\n\n" + "\n\n".join(f() for f in (attributes, kernel, serving, weekly)) + "\n")
-    (R / "TABLES.md").write_text(text)
+    (R / "TABLES.md").write_text(text, encoding="utf8", newline="\n")
     print(text)
 
 

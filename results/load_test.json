@@ -1,0 +1,166 @@
+{
+  "eval_code_sha256": "9b2a7d235a761fed36c363bb8fece1c1d55e0b466b20b456b182e5be3c3d61f8",
+  "target": {
+    "p95_ms": 100,
+    "requests_per_s": 20
+  },
+  "met": true,
+  "best_within_target": {
+    "concurrency": 4,
+    "requests": 1599,
+    "errors": 0,
+    "requests_per_s": 133.27902483954486,
+    "p50_ms": 30.15969999250956,
+    "p95_ms": 34.43086000625044,
+    "p99_ms": 37.06500401545781,
+    "sources": {
+      "ranker": 1599
+    },
+    "stages": {
+      "user_vector": {
+        "p50_ms": 2.93,
+        "p95_ms": 4.73
+      },
+      "retrieve": {
+        "p50_ms": 7.52,
+        "p95_ms": 10.05
+      },
+      "rank": {
+        "p50_ms": 14.02,
+        "p95_ms": 17.801
+      }
+    }
+  },
+  "runs": [
+    {
+      "concurrency": 1,
+      "requests": 722,
+      "errors": 0,
+      "requests_per_s": 60.21534575577817,
+      "p50_ms": 16.487899993080646,
+      "p95_ms": 18.319180016987954,
+      "p99_ms": 20.52566700614987,
+      "sources": {
+        "ranker": 722
+      },
+      "stages": {
+        "user_vector": {
+          "p50_ms": 1.15,
+          "p95_ms": 1.4894999999999994
+        },
+        "retrieve": {
+          "p50_ms": 3.71,
+          "p95_ms": 4.776999999999996
+        },
+        "rank": {
+          "p50_ms": 7.43,
+          "p95_ms": 8.2495
+        }
+      }
+    },
+    {
+      "concurrency": 2,
+      "requests": 1270,
+      "errors": 0,
+      "requests_per_s": 105.82830207966163,
+      "p50_ms": 18.797349985106848,
+      "p95_ms": 21.053159989241976,
+      "p99_ms": 22.995859008806278,
+      "sources": {
+        "ranker": 1270
+      },
+      "stages": {
+        "user_vector": {
+          "p50_ms": 1.49,
+          "p95_ms": 2.2
+        },
+        "retrieve": {
+          "p50_ms": 4.51,
+          "p95_ms": 5.58
+        },
+        "rank": {
+          "p50_ms": 8.66,
+          "p95_ms": 10.2755
+        }
+      }
+    },
+    {
+      "concurrency": 4,
+      "requests": 1599,
+      "errors": 0,
+      "requests_per_s": 133.27902483954486,
+      "p50_ms": 30.15969999250956,
+      "p95_ms": 34.43086000625044,
+      "p99_ms": 37.06500401545781,
+      "sources": {
+        "ranker": 1599
+      },
+      "stages": {
+        "user_vector": {
+          "p50_ms": 2.93,
+          "p95_ms": 4.73
+        },
+        "retrieve": {
+          "p50_ms": 7.52,
+          "p95_ms": 10.05
+        },
+        "rank": {
+          "p50_ms": 14.02,
+          "p95_ms": 17.801
+        }
+      }
+    },
+    {
+      "concurrency": 8,
+      "requests": 1456,
+      "errors": 0,
+      "requests_per_s": 121.20843309332017,
+      "p50_ms": 66.5630499861436,
+      "p95_ms": 79.5538249949459,
+      "p99_ms": 85.02671500027645,
+      "sources": {
+        "ranker": 1456
+      },
+      "stages": {
+        "user_vector": {
+          "p50_ms": 6.25,
+          "p95_ms": 11.1125
+        },
+        "retrieve": {
+          "p50_ms": 14.035,
+          "p95_ms": 20.97
+        },
+        "rank": {
+          "p50_ms": 32.245000000000005,
+          "p95_ms": 41.3925
+        }
+      }
+    },
+    {
+      "concurrency": 16,
+      "requests": 1463,
+      "errors": 0,
+      "requests_per_s": 121.0556372619513,
+      "p50_ms": 135.8204999996815,
+      "p95_ms": 165.29068000381812,
+      "p99_ms": 176.28244999039453,
+      "sources": {
+        "ranker": 1463
+      },
+      "stages": {
+        "user_vector": {
+          "p50_ms": 12.35,
+          "p95_ms": 26.15199999999999
+        },
+        "retrieve": {
+          "p50_ms": 23.11,
+          "p95_ms": 40.811999999999976
+        },
+        "rank": {
+          "p50_ms": 57.11,
+          "p95_ms": 79.278
+        }
+      }
+    }
+  ]
+}

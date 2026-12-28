@@ -1,0 +1,93 @@
+{
+  "eval_code_sha256": "9b2a7d235a761fed36c363bb8fece1c1d55e0b466b20b456b182e5be3c3d61f8",
+  "metric": "recall@100",
+  "weeks": [
+    {
+      "week": "2020-08-12",
+      "version": "2020-08-12-163055",
+      "promoted": false,
+      "reasons": [
+        "new_products drops 66.7% (limit 5%)"
+      ],
+      "metrics": {
+        "overall_challenger": 0.1285212625100753,
+        "new_customers_challenger": 0.11113874638959138,
+        "new_products_challenger": 0.0004663557628247835,
+        "overall_champion": 0.12412097074683573,
+        "new_customers_champion": 0.10855849249649263,
+        "new_products_champion": 0.0013990672884743505
+      },
+      "seconds": 48.453250885009766
+    },
+    {
+      "week": "2020-08-19",
+      "version": "2020-08-19-163140",
+      "promoted": false,
+      "reasons": [
+        "new_products drops 33.8% (limit 5%)"
+      ],
+      "metrics": {
+        "overall_challenger": 0.13009709375044937,
+        "new_customers_challenger": 0.1085356463524172,
+        "new_products_challenger": 0.0019519132567839721,
+        "overall_champion": 0.10972925348299176,
+        "new_customers_champion": 0.09417125389645316,
+        "new_products_champion": 0.0029491070832020918
+      },
+      "seconds": 44.35819053649902
+    },
+    {
+      "week": "2020-08-26",
+      "version": "2020-08-26-163221",
+      "promoted": false,
+      "reasons": [
+        "new_products drops 55.6% (limit 5%)"
+      ],
+      "metrics": {
+        "overall_challenger": 0.1484318871470559,
+        "new_customers_challenger": 0.13240979098075192,
+        "new_products_challenger": 0.0008407777193904361,
+        "overall_champion": 0.10203768569855531,
+        "new_customers_champion": 0.09482270362128589,
+        "new_products_champion": 0.0018917498686284813
+      },
+      "seconds": 40.043450593948364
+    },
+    {
+      "week": "2020-09-02",
+      "version": "2020-09-02-163301",
+      "promoted": true,
+      "reasons": [],
+      "metrics": {
+        "overall_challenger": 0.17672146901174332,
+        "new_customers_challenger": 0.16498096118362188,
+        "new_products_challenger": 0.0026319652398567317,
+        "overall_champion": 0.10007402962310333,
+        "new_customers_champion": 0.09569277347178776,
+        "new_products_champion": 0.002410310610064001
+      },
+      "seconds": 39.553282022476196
+    },
+    {
+      "week": "2020-09-09",
+      "version": "2020-09-09-163341",
+      "promoted": true,
+      "reasons": [],
+      "metrics": {
+        "overall_challenger": 0.17289495018678003,
+        "new_customers_challenger": 0.15209781701538483,
+        "new_products_challenger": 0.010144399691490271,
+        "overall_champion": 0.1620037210006697,
+        "new_customers_champion": 0.14515855251873938,
+        "new_products_champion": 0.002945125260662153
+      },
+      "seconds": 38.69679379463196
+    }
+  ],
+  "promotions": 2,
+  "rollback_drill": {
+    "from": "2020-09-09-163341",
+    "to": "2020-09-02-163301",
+    "restored": true
+  }
+}

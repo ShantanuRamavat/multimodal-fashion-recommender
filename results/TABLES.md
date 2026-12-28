@@ -55,11 +55,23 @@ Cost assumes a cloud GPU at $0.526 per hour, fully used. Latency was measured on
 
 | API | Requests in flight | Requests/s | p50 ms | p95 ms |
 | --- | --- | --- | --- | --- |
-| as served | not run | not run | not run | not run |
-| with the reranker forced on | not run | not run | not run | not run |
+| as served | 1 | 60.2 | 16 | 18 |
+| as served | 2 | 105.8 | 19 | 21 |
+| as served | 4 | 133.3 | 30 | 34 |
+| as served | 8 | 121.2 | 67 | 80 |
+| as served | 16 | 121.1 | 136 | 165 |
+| with the reranker forced on | 1 | 49.4 | 20 | 24 |
+| with the reranker forced on | 2 | 91.1 | 22 | 24 |
+| with the reranker forced on | 4 | 124.1 | 32 | 38 |
+| with the reranker forced on | 8 | 114.4 | 70 | 84 |
+| with the reranker forced on | 16 | 114.3 | 141 | 178 |
 
 Target, set before testing: p95 at or below 100 ms at 20 requests per second.
 
-| Week starting | Recall@100, current model | Recall@100, retrained | Decision |
-| --- | --- | --- | --- |
-| not run | not run | not run | not run |
+| Week starting | Recall@100, current model | Recall@100, retrained | New items, current | New items, retrained | Decision |
+| --- | --- | --- | --- | --- | --- |
+| 2020-08-12 | 0.1241 | 0.1285 | 0.0014 | 0.0005 | kept the old model: new_products drops 66.7% (limit 5%) |
+| 2020-08-19 | 0.1097 | 0.1301 | 0.0029 | 0.0020 | kept the old model: new_products drops 33.8% (limit 5%) |
+| 2020-08-26 | 0.1020 | 0.1484 | 0.0019 | 0.0008 | kept the old model: new_products drops 55.6% (limit 5%) |
+| 2020-09-02 | 0.1001 | 0.1767 | 0.0024 | 0.0026 | promoted |
+| 2020-09-09 | 0.1620 | 0.1729 | 0.0029 | 0.0101 | promoted |

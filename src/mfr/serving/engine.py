@@ -75,12 +75,54 @@ class MicroBatcher:
                 s["done"].set()
 
 
+class BoundedCache:
+    """Cache calls that can't hold up a request.
+
+    A client's own timeouts don't cover everything: when the Redis host disappears, looking up its name can block for
+    seconds. Calls run on their own threads with a hard limit, and after a failure the cache is skipped for a while.
+    """
+
+    def __init__(self, client, timeout: float = 0.05, pause: float = 10):
+        self.client, self.timeout, self.pause = client, timeout, pause
+        self.pool = ThreadPoolExecutor(4, thread_name_prefix="cache")
+        self.skip_until = 0.0
+
+    def connect(self, wait: float = 2) -> None:
+        """The first call opens the connection and is slower than the limit allows, so it happens at start-up."""
+        try:
+            self.pool.submit(self.client.ping).result(wait)
+        except Exception:  # noqa: BLE001  the service starts without its cache
+            self._failed()
+
+    def _failed(self) -> None:
+        self.skip_until = time.monotonic() + self.pause
+
+    def get(self, key: str) -> bytes | None:
+        if time.monotonic() < self.skip_until:
+            return None
+        call = self.pool.submit(self.client.get, key)
+        try:
+            return call.result(self.timeout)
+        except Exception:  # noqa: BLE001  a cache outage must not take recommendations down
+            call.cancel()
+            self._failed()
+            return None
+
+    def set(self, key: str, value: bytes, ttl: int) -> None:
+        """Does not wait for the result."""
+        if time.monotonic() >= self.skip_until:
+            self.pool.submit(self.client.set, key, value, ex=ttl).add_done_callback(
+                lambda c: self._failed() if not c.cancelled() and c.exception() else None)
+
+
 class Engine:
     def __init__(self, root: Path, cache=None, rerank_budget_ms: float = 60, threads: int = 2, quantized: bool = True,
                  rerank: bool | None = None):
         self.store = OnlineStore(root)
         self.meta = self.store.meta
-        self.cache = cache
+        self.cache = None if cache is None else BoundedCache(cache)
+        if self.cache is not None:
+            self.cache.connect()
         self.budget = rerank_budget_ms / 1e3
         # The bundle says whether the reranker earned its place; the caller can override it, for example to load test it
         self.use_reranker = self.meta.get("rerank", True) if rerank is None else rerank
@@ -91,8 +133,6 @@ class Engine:
         self.student = session(Path(root) / ("student.int8.onnx" if quantized else "student.onnx"), threads)
         self.batcher = MicroBatcher(lambda x: self.student.run(None, x)[0])
         self.content = np.concatenate([self.store.sim["image"], self.store.sim["text"]], 1)
-        self.pool = ThreadPoolExecutor(1)
-        self.lock = threading.Lock()
 
     @staticmethod
     def _gap(days: np.ndarray) -> np.ndarray:
@@ -101,22 +141,16 @@ class Engine:
     def user_vector(self, c: int) -> tuple[np.ndarray, bool]:
         key = f"user:{self.meta['version']}:{c}"
         if self.cache is not None:
-            try:
-                hit = self.cache.get(key)
-                if hit:
-                    return np.frombuffer(hit, np.float32), True
-            except Exception:  # noqa: BLE001  a cache outage must not take recommendations down
-                pass
+            hit = self.cache.get(key)
+            if hit:
+                return np.frombuffer(hit, np.float32), True
         items, days = self.store.hist.last(np.array([c]), self.meta["hist_len"])
         v = self.user_net.run(None, {
             "hist_vec": self.store.raw[np.maximum(items - 1, 0)], "hist_mask": items > 0,
             "gap": self._gap(self.store.asof - days.astype(np.int64)),
             "age": self.store.age_group[[c]], "month": np.array([self.meta["month"]], np.int64)})[0][0]
         if self.cache is not None:
-            try:
-                self.cache.set(key, v.astype(np.float32).tobytes(), ex=86400)
-            except Exception:  # noqa: BLE001
-                pass
+            self.cache.set(key, v.astype(np.float32).tobytes(), 86400)
         return v, False
 
     def retrieve(self, c: int, v: np.ndarray, k: int = 500) -> tuple[np.ndarray, np.ndarray]:

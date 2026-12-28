@@ -59,6 +59,7 @@ def main() -> None:
     p.add_argument("--customers", type=int, default=20000)
     p.add_argument("--tower", default="full")
     p.add_argument("--version", default=time.strftime("%Y%m%d%H%M"))
+    p.add_argument("--no-current", action="store_true", help="do not make this the bundle the API loads")
     a = p.parse_args()
     out = BUNDLE / a.version
     out.mkdir(parents=True, exist_ok=True)
@@ -124,7 +125,8 @@ def main() -> None:
     (out / "meta.json").write_text(json.dumps({"version": a.version, "asof": TEST_START, "hist_len": L,
                                                "seq_len": seq.max_len, "dim": dim, "seq_dim": seq.dim,
                                                "month": D.season(TEST_START), "blend_weight": weight, "rerank": earned}))
-    (BUNDLE / "CURRENT").write_text(a.version)
+    if not a.no_current:
+        (BUNDLE / "CURRENT").write_text(a.version)
     print(f"bundle {a.version}: {sum(f.stat().st_size for f in out.iterdir()) / 1e6:.0f} MB")
 
 
