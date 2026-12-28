@@ -83,7 +83,7 @@ Customers per second on a GTX 1650 Ti, timed from main memory to main memory. Al
 
 The target was set before testing: p95 at or below 100 ms at 20 requests per second. The first version missed it (p95 of 100 ms at 19 requests per second, and worse with more load). NumPy, LightGBM and ONNX Runtime were each starting threads for every CPU and fighting over the cores. Giving NumPy one thread, and letting idle threads sleep, fixed it. With one request at a time, ranking takes about 7 ms, searching the catalogue 4 ms and the customer's vector 1 ms. The load generator ran on the same laptop.
 
-If Redis goes down, one request waits 50 ms and the rest skip the cache. If the reranker is too slow, the ranker's list is served, and an unknown customer gets best sellers. All three were checked on the running service.
+If Redis goes down, the first few requests wait up to 50 ms each and the rest skip the cache. If the reranker is too slow, the ranker's list is served, and an unknown customer gets best sellers. All three were checked on the running service.
 
 **Weekly retraining.** Replaying five weeks, a model retrained on the newest data beat the current one every week, with recall@100 between 3.5% and 77% higher. The promotion gate accepted two of the five and rejected three, because recall for new products had dropped by more than 5%. Rolling back to the previous model and returning was also tested.
 

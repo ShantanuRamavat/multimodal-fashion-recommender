@@ -1,4 +1,5 @@
 """The four-stage recommender: retrieve 500, rank to 50, rerank to 12, with a fallback at each step."""
+import logging
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -12,6 +13,8 @@ import onnxruntime as ort
 
 from mfr.retrieval.merge import add_own, own_products
 from mfr.serving.store import OnlineStore
+
+log = logging.getLogger("mfr")
 
 
 @dataclass
@@ -79,40 +82,46 @@ class BoundedCache:
     """Cache calls that can't hold up a request.
 
     A client's own timeouts don't cover everything: when the Redis host disappears, looking up its name can block for
-    seconds. Calls run on their own threads with a hard limit, and after a failure the cache is skipped for a while.
+    seconds. Calls run on their own threads with a hard limit. One slow call is only a miss; after a few failures in
+    a row the cache is skipped for a while.
     """
 
-    def __init__(self, client, timeout: float = 0.05, pause: float = 10):
-        self.client, self.timeout, self.pause = client, timeout, pause
+    def __init__(self, client, timeout: float = 0.05, pause: float = 10, max_failures: int = 3):
+        self.client, self.timeout, self.pause, self.max_failures = client, timeout, pause, max_failures
         self.pool = ThreadPoolExecutor(4, thread_name_prefix="cache")
-        self.skip_until = 0.0
+        self.skip_until, self.failures = 0.0, 0
 
     def connect(self, wait: float = 2) -> None:
         """The first call opens the connection and is slower than the limit allows, so it happens at start-up."""
         try:
             self.pool.submit(self.client.ping).result(wait)
-        except Exception:  # noqa: BLE001  the service starts without its cache
-            self._failed()
+        except Exception as e:  # noqa: BLE001  the service starts without its cache
+            self._failed(e)
 
-    def _failed(self) -> None:
-        self.skip_until = time.monotonic() + self.pause
+    def _failed(self, error: BaseException) -> None:
+        self.failures += 1
+        if self.failures >= self.max_failures:
+            log.warning("cache skipped for %.0f s after %d failures: %r", self.pause, self.failures, error)
+            self.skip_until = time.monotonic() + self.pause
 
     def get(self, key: str) -> bytes | None:
         if time.monotonic() < self.skip_until:
             return None
         call = self.pool.submit(self.client.get, key)
         try:
-            return call.result(self.timeout)
-        except Exception:  # noqa: BLE001  a cache outage must not take recommendations down
+            hit = call.result(self.timeout)
+            self.failures = 0
+            return hit
+        except Exception as e:  # noqa: BLE001  a cache outage must not take recommendations down
             call.cancel()
-            self._failed()
+            self._failed(e)
             return None
 
     def set(self, key: str, value: bytes, ttl: int) -> None:
         """Does not wait for the result."""
         if time.monotonic() >= self.skip_until:
             self.pool.submit(self.client.set, key, value, ex=ttl).add_done_callback(
-                lambda c: self._failed() if not c.cancelled() and c.exception() else None)
+                lambda c: self._failed(c.exception()) if not c.cancelled() and c.exception() else None)
 
 
 class Engine:

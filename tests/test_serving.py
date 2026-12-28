@@ -98,7 +98,7 @@ def test_redis_outage_is_not_fatal(engine):
 
 
 def test_hanging_redis_does_not_hold_up_requests(engine):
-    """A lost host can block on its name for seconds. Only the first request may wait, and only briefly."""
+    """A lost host can block on its name for seconds. Only the first few requests may wait, and only briefly."""
     from mfr.serving.engine import BoundedCache
 
     calls = []
@@ -111,11 +111,25 @@ def test_hanging_redis_does_not_hold_up_requests(engine):
         set = get
 
     engine.cache = BoundedCache(Hangs())
-    for c in range(3):
+    for c in range(6):
         t0 = time.perf_counter()
         engine.user_vector(c)
         assert time.perf_counter() - t0 < 0.5
-    assert len(calls) == 1  # the others skipped the cache
+    before = len(calls)
+    engine.user_vector(7)
+    assert engine.cache.skip_until > time.monotonic() and len(calls) == before  # skipped by now
+
+
+def test_one_slow_cache_call_does_not_switch_the_cache_off(engine):
+    get, slow = engine.cache.client.get, [True]
+
+    def slow_once(key):
+        if slow.pop() if slow else False:
+            time.sleep(0.2)
+        return get(key)
+
+    engine.cache.client.get = slow_once
+    assert [engine.recommend(5).cache_hit for _ in range(2)] == [False, True]
 
 
 def test_batch_must_come_from_the_same_bundle(engine, tmp_path, monkeypatch):

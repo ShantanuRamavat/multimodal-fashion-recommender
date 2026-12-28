@@ -63,7 +63,7 @@ In a real shop I would also reserve a few places in the list for new products an
 
 Without the language model there is not much latency to pay for. The API answers in 34 ms at p95 while handling 133 requests per second on a laptop CPU, against a target of 100 ms at 20 requests per second that I set before testing. Ranking takes the largest share.
 
-Two things went wrong first. The service missed the target because three libraries were each starting threads for every CPU. And when I switched Redis off, requests hung for more than 5 seconds: the client's timeout does not cover looking up a host that has disappeared. My unit test had missed it, because it simulated an error that came back at once. Cache calls now have a hard limit of 50 ms, and the cache is skipped for 10 seconds after a failure.
+Two things went wrong first. The service missed the target because three libraries were each starting threads for every CPU. And when I switched Redis off, requests hung for more than 5 seconds: the client's timeout does not cover looking up a host that has disappeared. My unit test had missed it, because it simulated an error that came back at once. Cache calls now have a hard limit of 50 ms, and after three failures in a row the cache is skipped for 10 seconds.
 
 The small distilled reranker would add about 4 ms at p95. It is off because of quality, not speed.
 
