@@ -1,0 +1,52 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Demo video cards</title>
+<style>
+  * { box-sizing: border-box; margin: 0; }
+  body { width: 1920px; height: 1080px; overflow: hidden; background: #f6f5f2; color: #1d1e20; font-family: "Segoe UI", system-ui, sans-serif; }
+  section { position: absolute; inset: 0; padding: 110px 140px; display: none; flex-direction: column; justify-content: center; }
+  h1 { font-size: 104px; line-height: 1.08; font-weight: 700; letter-spacing: -2px; max-width: 1500px; }
+  h2 { font-size: 66px; line-height: 1.15; font-weight: 700; letter-spacing: -1px; max-width: 1600px; margin-bottom: 64px; }
+  p { font-size: 40px; line-height: 1.4; color: #55575d; max-width: 1500px; }
+  .swatches { display: flex; gap: 18px; margin-bottom: 60px; } .swatches i { width: 84px; height: 84px; border-radius: 16px; border: 1px solid #dfddd7; }
+  .funnel { display: grid; grid-template-columns: repeat(4, 1fr); gap: 28px; }
+  .step { background: #fff; border: 1px solid #dfddd7; border-top: 12px solid var(--c); border-radius: 22px; padding: 40px 36px; min-height: 400px; }
+  .step b { display: block; font-size: 82px; line-height: 1.1; letter-spacing: -2px; font-variant-numeric: tabular-nums; } .step strong { display: block; font-size: 38px; margin: 18px 0 10px; } .step span { font-size: 31px; line-height: 1.35; color: #55575d; }
+  .row { display: grid; grid-template-columns: 560px 1fr; gap: 32px; align-items: center; margin-bottom: 26px; font-size: 37px; }
+  .track { display: flex; align-items: center; gap: 24px; } .bar { height: 68px; border-radius: 12px; background: #b9bbc0; } .bar.on { background: #2f9470; }
+  .val { font-size: 40px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .foot { margin-top: 44px; } .foot b { color: #1d1e20; }
+  .two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; } .box { background: #fff; border: 1px solid #dfddd7; border-radius: 22px; padding: 48px; }
+  .box b { display: block; font-size: 100px; line-height: 1.1; letter-spacing: -2px; } .box span { font-size: 36px; color: #55575d; line-height: 1.35; display: block; margin-top: 12px; }
+  .stack { display: flex; height: 130px; border-radius: 18px; overflow: hidden; color: #fff; font-size: 44px; font-weight: 700; } .stack div { display: flex; align-items: center; justify-content: center; overflow: hidden; white-space: nowrap; }
+  .legend { display: flex; gap: 60px; margin-top: 34px; font-size: 37px; } .legend i { display: inline-block; width: 28px; height: 28px; border-radius: 7px; margin-right: 16px; vertical-align: -2px; }
+</style>
+<section id="title"><div class="swatches" id="sw"></div><h1 data-in=".3">Multimodal fashion recommender</h1><p data-in="1" style="margin-top:40px">105,542 products. Which 12 should each shopper see?</p></section>
+<section id="how"><h2 data-in=".1">Look at everything cheaply, then look closer</h2><div class="funnel">
+  <div class="step" data-in=".5" style="--c:#1d1e20"><b>105,542</b><strong>Catalogue</strong><span>Photos, text, product details and sales</span></div>
+  <div class="step" data-in="1.5" style="--c:#d98324"><b>500</b><strong>Retrieve</strong><span>Two-tower model matches shopper and products</span></div>
+  <div class="step" data-in="2.5" style="--c:#2f9470"><b>50</b><strong>Rank</strong><span>LightGBM on price, recency, popularity and similarity</span></div>
+  <div class="step" data-in="3.5" style="--c:#3b6fd4"><b>12</b><strong>Show</strong><span>If a stage fails, the one before it answers</span></div></div></section>
+<section id="helped"><h2 data-in=".1">It beats a strong baseline on a week it never saw</h2><div id="bars"></div><p class="foot" data-in="3.2" id="photos"></p></section>
+<section id="llm"><h2 data-in=".1">The tuned language model did not earn its place</h2><div class="two"><div class="box" data-in=".7"><b id="slow"></b><span>p95 per request for the tuned 1.5B model, on a laptop GPU</span></div><div class="box" data-in="1.7"><b>No clear gain</b><span id="gain"></span></div></div><p class="foot" data-in="2.9">So the service leaves it switched off.</p></section>
+<section id="review"><h2 data-in=".1">I checked 200 disputed labels by hand</h2><div class="stack" id="stack"></div><div class="legend" data-in="1.4" id="legend"></div><p class="foot" data-in="2.2" id="rev"></p></section>
+<section id="end"><h1 data-in=".1" style="font-size:88px">Code, results and what did not work</h1><p data-in=".7" style="margin-top:44px;color:#1d1e20;font-size:44px">github.com/ShantanuRamavat/multimodal-fashion-recommender</p><p data-in="1.2" style="margin-top:70px;font-size:32px">Built on H&amp;M's public research dataset, for non-commercial use. The shoppers in this video are made up.</p></section>
+<script>
+const $ = (q) => document.querySelector(q), ease = (x) => { x = Math.min(Math.max(x, 0), 1); return 1 - (1 - x) ** 3; };
+function setup(d) {
+  $("#sw").innerHTML = ["#1b1b1d", "#3465b4", "#e58aa6", "#d6c2a1", "#3d7f4e", "#c22f35", "#efc93d", "#f3eee2", "#6f6c4a", "#94683a", "#7d55a5", "#8d8f94"].map((c, i) => `<i data-in="${i * .06}" style="background:${c}"></i>`).join("");
+  const top = Math.max(...d.map12.map(x => x[1]));
+  $("#bars").innerHTML = d.map12.map(([n, v], i) => `<div class="row" data-in="${.5 + i * .5}"><span>${n}</span><div class="track"><div class="bar ${i == d.map12.length - 1 ? "on" : ""}" data-w="${v / top * 900}" data-at="${.6 + i * .5}"></div><span class="val">${v.toFixed(4)}</span></div></div>`).join("")
+    + `<p data-in=".6" style="font-size:31px">MAP@12, higher is better. ${d.customers.toLocaleString("en")} customers.</p>`;
+  $("#photos").innerHTML = `<b>+${d.lift}%</b> over LightGBM. Photos raise recall for new products from <b>${d.noimg}%</b> to <b>${d.img}%</b>.`;
+  $("#slow").textContent = d.llm_s + " s"; $("#gain").textContent = `MAP@12 of ${d.llm_map} with it, ${d.none_map} without it (${d.llm_n.toLocaleString("en")} customers)`;
+  const R = [["The model was right", d.review.model, "#2f9470"], ["H&M's label was right", d.review.catalogue, "#d98324"], ["Both fair or neither", d.review.both + d.review.neither, "#7b7e85"]];
+  $("#stack").innerHTML = R.map(([, v, c]) => `<div style="background:${c}" data-share="${v / 200}">${v}</div>`).join("");
+  $("#legend").innerHTML = R.map(([n, , c]) => `<span><i style="background:${c}"></i>${n}</span>`).join("");
+  $("#rev").innerHTML = `The test labels were often wrong, so the model is better than its score suggests.`;
+}
+function draw(name, t) {
+  for (const s of document.querySelectorAll("section")) s.style.display = s.id == name ? "flex" : "none";
+  for (const e of document.querySelectorAll(`#${name} [data-in]`)) { const k = ease((t - e.dataset.in) / .6); e.style.opacity = k; e.style.transform = `translateY(${(1 - k) * 26}px)`; }
+  for (const e of document.querySelectorAll(`#${name} [data-w]`)) e.style.width = e.dataset.w * ease((t - e.dataset.at) / .9) + "px";
+  for (const e of document.querySelectorAll(`#${name} [data-share]`)) e.style.width = e.dataset.share * 100 * ease((t - .6) / 1) + "%";
+}
+</script></html>

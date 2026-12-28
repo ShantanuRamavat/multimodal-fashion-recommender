@@ -2,6 +2,10 @@
 
 Recommends 12 products to a shopper from a catalogue of 105,542, using purchase history, product photos and text. Trained on H&M's public purchase data (31.8 million purchases) and tested on a final week that no model saw.
 
+**[Try the demo](https://huggingface.co/spaces/Shantanu-24/multimodal-fashion-recommender)** or **[watch the 80-second video](docs/demo.mp4)**. The shoppers in both are made up. The online demo shows the service's saved answers, and the video was recorded from the running service.
+
+[![Choosing a shopper and getting 12 products](docs/demo.gif)](docs/demo.mp4)
+
 ## How it works
 
 1. **Retrieve.** A two-tower model scores the whole catalogue and keeps 500 products. The shopper's own recent products and their colour variants are always included.
@@ -15,7 +19,7 @@ All numbers are for the final week (68,984 customers), with 95% intervals from r
 
 | Ranking | MAP@12 | NDCG@12 |
 | --- | --- | --- |
-| Most popular last week | 0.0088 | 0.0158 |
+| Most popular last week | 0.0087 | 0.0158 |
 | Repurchase, then popular | 0.0248 | 0.0340 |
 | LightGBM, heuristic candidates | 0.0354 | 0.0519 |
 | Full ranker | **0.0369** | **0.0555** |
@@ -126,7 +130,7 @@ docker compose up -d --build
 python scripts/load_test.py
 ```
 
-Other parts: `python -m mfr.pipeline.retrain --weeks 6` (weekly retraining with a promotion gate), `python -m mfr.serving.batch` (nightly batch), `docker compose --profile events up -d` (adds Kafka and ClickHouse), and `python scripts/make_space.py` (files for the public demo).
+Other parts: `python -m mfr.pipeline.retrain --weeks 6` (weekly retraining with a promotion gate), `python -m mfr.serving.batch` (nightly batch), `docker compose --profile events up -d` (adds Kafka and ClickHouse), and `python -m mfr.serving.invented` with `python scripts/make_space.py` (made-up shoppers and the files for the public demo).
 
 The tests need no H&M data. They build a small synthetic store: `pytest`.
 

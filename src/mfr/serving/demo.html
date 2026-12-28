@@ -8,6 +8,7 @@
   :root { color-scheme: light dark; --bg: light-dark(#f6f5f2, #16171a); --card: light-dark(#fff, #212327); --ink: light-dark(#1d1e20, #ecebe8);
     --soft: light-dark(#62646a, #a5a7ad); --line: light-dark(#dfddd7, #373a40); --a: #3b6fd4; --b: #d98324; --c: #2f9470; --d: #a05bb5; }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
   main { max-width: 78rem; margin: auto; padding: 1.5rem 1.25rem 3rem; }
   h1 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 .3rem; }
@@ -44,7 +45,7 @@
 <main>
 <h1>Fashion recommender</h1>
 <p class="soft">Chooses 12 products for each shopper from a catalogue of 105,542, using what they bought, product photos and text.</p>
-<form id="f"><label>Shopper number<input id="c" type="number" min="0" value="7" required></label>
+<form id="f"><label>Shopper number<input id="c" type="number" min="0" value="8" required></label>
 <button class="main">Recommend</button><button type="button" id="r">Random shopper</button></form>
 <p id="s" role="status"></p>
 <div class="cols alone" id="cols" hidden>
@@ -69,7 +70,16 @@ function parse(text) {
   return { name: m[1].replace(/\s*\(\d+\)\s*$/, ""), detail: m[2], css: key && tone ? `color-mix(in srgb, ${base}, ${tone})` : base };
 }
 function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
-async function json(url) { const r = await fetch(url); if (!r.ok) throw new Error("The service answered with status " + r.status); return r.json(); }
+let saved;  // set on the static copy of this page, which holds the service's answers for every made-up shopper
+async function json(url) {
+  if (window.SAVED && url != window.SAVED) {
+    saved ??= await json(window.SAVED);
+    const hit = url.split("/").reduce((o, k) => o?.[k], saved);
+    if (!hit) throw new Error(`Choose a shopper from 0 to ${saved.readyz.customers - 1}.`);
+    return hit;
+  }
+  const r = await fetch(url); if (!r.ok) throw new Error("The service answered with status " + r.status); return r.json();
+}
 async function go() {
   $("#s").textContent = "Loading…";
   try {
@@ -91,7 +101,7 @@ async function go() {
       li.append(sw, t); return li;
     }));
     const st = Object.entries(j.stages_ms);
-    $("#ms").textContent = st.length ? `Answered in ${Math.round(j.latency_ms)} ms` : "Unknown shopper, so these are last week's best sellers";
+    $("#ms").textContent = st.length ? `${window.SAVED ? "The service answered" : "Answered"} in ${Math.round(j.latency_ms)} ms` : "Unknown shopper, so these are last week's best sellers";
     $("#bar").replaceChildren(...st.map(([k, v]) => { const d = el("div"); d.style.cssText = `flex:${v};background:var(${STAGES[k][1]})`; return d; }));
     $("#key").replaceChildren(...st.map(([k, v]) => { const d = el("span"), i = el("i"); i.style.background = `var(${STAGES[k][1]})`; d.append(i, `${STAGES[k][0]}: ${v.toFixed(1)} ms`); return d; }));
     $("#who").hidden = !who; $("#cols").classList.toggle("alone", !who); $("#cols").hidden = false; $("#s").textContent = "";
@@ -101,8 +111,8 @@ $("#f").onsubmit = (e) => { e.preventDefault(); go(); };
 $("#r").onclick = () => { $("#c").value = Math.floor(Math.random() * total); go(); };
 json("readyz").then(j => {
   total = j.customers; invented = j.invented_customers; $("#c").max = total - 1;
-  $("#note").textContent = (invented ? "The shoppers are made up. " : "Shoppers are anonymous rows from the dataset. ")
-    + "The products and models come from H&M's public research dataset. Coloured tiles stand in for the photos, which can't be shared. Non-commercial demo.";
+  $("#note").textContent = (window.SAVED ? "This page shows saved answers from the real service, so it can be hosted for free. " : "") + (invented ? "The shoppers are made up. " : "Shoppers are anonymous rows from the dataset. ")
+    + "The products are from H&M's public research dataset, and the models were trained on it. Coloured tiles stand in for the photos, which can't be shared. Non-commercial demo.";
   go();
 }).catch(e => { $("#s").textContent = e.message; });
 </script>
