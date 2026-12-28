@@ -1,10 +1,11 @@
 """Collect the files of the public demo in data/space, ready to upload to a Hugging Face Space.
 
-Export a small bundle for it first, so only a few customers' histories are published:
-    python -m mfr.serving.export --customers 500 --version demo --no-current
+Its customers are made up, so no real person's purchases are published:
+    python -m mfr.serving.invented --customers 500 --version demo
     python scripts/make_space.py
 """
 import argparse
+import json
 import shutil
 from pathlib import Path
 
@@ -14,7 +15,9 @@ ROOT = Path(__file__).resolve().parents[1]
 def main(version: str) -> None:
     bundle, out = ROOT / "data" / "bundle" / version, ROOT / "data" / "space"
     if not bundle.exists():
-        raise SystemExit(f"{bundle} is missing, export it first")
+        raise SystemExit(f"{bundle} is missing, create it first")
+    if not json.loads((bundle / "meta.json").read_text()).get("invented_customers"):
+        raise SystemExit(f"{bundle} holds real customers and must not be published")
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
@@ -22,17 +25,7 @@ def main(version: str) -> None:
         shutil.copy2(ROOT / "infra" / "space" / name, out / name)
     shutil.copy2(ROOT / "infra" / "requirements-serve.txt", out)
     shutil.copytree(ROOT / "src" / "mfr", out / "src" / "mfr", ignore=shutil.ignore_patterns("__pycache__"))
-    # source_index links the sample back to rows of the original data, so it stays private
-    import numpy as np
-
-    (out / "bundle" / version).mkdir(parents=True)
-    for f in bundle.iterdir():
-        if f.name == "customers.npz":
-            z = dict(np.load(f))
-            z.pop("source_index", None)
-            np.savez(out / "bundle" / version / f.name, **z)
-        else:
-            shutil.copy2(f, out / "bundle" / version / f.name)
+    shutil.copytree(bundle, out / "bundle" / version)
     (out / "bundle" / "CURRENT").write_text(version)
     print(f"{out}: {sum(f.stat().st_size for f in out.rglob('*') if f.is_file()) / 1e6:.0f} MB")
 

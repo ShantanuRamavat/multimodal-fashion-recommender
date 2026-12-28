@@ -15,4 +15,4 @@ Code and results: https://github.com/ShantanuRamavat/multimodal-fashion-recommen
 
 The recommendations are built from H&M's public research dataset, which is for non-commercial and academic use only
 ([rules](https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations/rules)).
-Customers are a small random sample, numbered from 0. No customer IDs are included.
+The customers are made up: no real person's purchases are included.

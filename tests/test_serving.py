@@ -132,6 +132,30 @@ def test_one_slow_cache_call_does_not_switch_the_cache_off(engine):
     assert [engine.recommend(5).cache_hit for _ in range(2)] == [False, True]
 
 
+def test_invented_customers(bundle):
+    """Same feature definitions as the real ones, nothing copied from a real customer, and shown only when made up."""
+    from fastapi.testclient import TestClient
+
+    from mfr.serving import invented
+    from mfr.serving.app import create_app
+    from mfr.serving.engine import Engine
+
+    z, i = dict(np.load(bundle / "customers.npz")), dict(np.load(bundle / "items.npz"))
+    people = [{"age": c[0], "club": c[1], "news": c[2], "online": c[9], "items": z["h_items"][a:b], "days": z["h_days"][a:b],
+               "prices": z["h_prices"][a:b]} for c, a, b in zip(z["cust"], z["lo"], z["hi"], strict=True)]
+    asof = Engine(bundle).store.asof
+    for k, v in invented.tables(people, i["type"], i["dept"], asof).items():
+        np.testing.assert_allclose(v, z[k], rtol=1e-3, atol=1e-5, equal_nan=True, err_msg=k)
+
+    made = Engine(invented.main(20, "made-up", bundle.name))
+    assert "source_index" not in np.load(bundle.parent / "made-up" / "customers.npz").files
+    with TestClient(create_app(made)) as c:
+        assert len(c.get("/shopper/3").json()["recent"]) and len(c.get("/recommend/3").json()["items"]) == 12
+        assert c.get("/shopper/20").status_code == 404
+    with TestClient(create_app(Engine(bundle))) as c:
+        assert c.get("/shopper/3").status_code == 404
+
+
 def test_batch_must_come_from_the_same_bundle(engine, tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
 

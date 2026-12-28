@@ -27,4 +27,6 @@ class OnlineStore(FeatureStore):
         self.index = {int(x): i for i, x in enumerate(self.customer_id)}
         self.aff = {k: (c[f"aff_{k}_key"], c[f"aff_{k}_val"]) for k in ("type", "dept")}
         self.hist = History(c["lo"], c["hi"], c["h_items"], c["h_days"], c["h_prices"])
+        people = root / "shoppers.json"  # only a bundle of made-up customers has one
+        self.shoppers = json.loads(people.read_text(encoding="utf8")) if people.exists() else None
         self.display = json.loads((root / "display.json").read_text(encoding="utf8"))

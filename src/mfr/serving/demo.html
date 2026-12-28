@@ -3,45 +3,107 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Fashion recommender demo</title>
+<link rel="icon" href="data:,">
 <style>
-  :root { color-scheme: light dark; --line: color-mix(in srgb, currentColor 18%, transparent); }
-  body { font: 16px/1.5 system-ui, sans-serif; max-width: 46rem; margin: 2rem auto; padding: 0 1rem; }
-  form { display: flex; gap: .5rem; flex-wrap: wrap; align-items: end; }
-  input, button { font: inherit; padding: .4rem .7rem; }
-  table { border-collapse: collapse; width: 100%; margin-top: 1rem; }
-  td, th { text-align: left; padding: .4rem .5rem; border-bottom: 1px solid var(--line); }
-  td:first-child, th:first-child { width: 2.5rem; }
-  small { opacity: .75; }
+  :root { color-scheme: light dark; --bg: light-dark(#f6f5f2, #16171a); --card: light-dark(#fff, #212327); --ink: light-dark(#1d1e20, #ecebe8);
+    --soft: light-dark(#62646a, #a5a7ad); --line: light-dark(#dfddd7, #373a40); --a: #3b6fd4; --b: #d98324; --c: #2f9470; --d: #a05bb5; }
+  * { box-sizing: border-box; }
+  body { font: 16px/1.5 system-ui, sans-serif; margin: 0; background: var(--bg); color: var(--ink); }
+  main { max-width: 78rem; margin: auto; padding: 1.5rem 1.25rem 3rem; }
+  h1 { font-size: 1.7rem; line-height: 1.2; margin: 0 0 .3rem; }
+  h2 { font-size: 1.05rem; margin: 0 0 .7rem; }
+  p { margin: 0; }
+  .soft { color: var(--soft); }
+  form { display: flex; gap: .6rem; flex-wrap: wrap; align-items: end; margin: 1.2rem 0; }
+  label { font-size: .9rem; }
+  input, button { font: inherit; padding: .5rem .9rem; border-radius: .5rem; border: 1px solid var(--line); background: var(--card); color: inherit; }
+  input { width: 7rem; display: block; }
+  button { cursor: pointer; }
+  button.main { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+  :focus-visible { outline: 3px solid var(--a); outline-offset: 2px; }
+  .cols { display: grid; grid-template-columns: minmax(0, 20rem) minmax(0, 1fr); gap: 1.25rem; align-items: start; }
+  .cols.alone { grid-template-columns: minmax(0, 1fr); }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: .8rem; padding: 1.1rem; }
+  ul, ol { list-style: none; margin: 0; padding: 0; }
+  #bought li { display: flex; gap: .7rem; align-items: center; padding: .45rem 0; border-top: 1px solid var(--line); font-size: .93rem; }
+  #bought li span:last-child { margin-left: auto; white-space: nowrap; }
+  .dot { width: 1.3rem; height: 1.3rem; border-radius: 50%; border: 1px solid var(--line); flex: none; }
+  #picks { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: .8rem; }
+  #picks li { border: 1px solid var(--line); border-radius: .6rem; overflow: hidden; display: flex; flex-direction: column; }
+  .swatch { height: 4.2rem; border-bottom: 1px solid var(--line); }
+  .text { padding: .55rem .7rem .65rem; font-size: .93rem; line-height: 1.35; }
+  .text b { display: block; overflow-wrap: anywhere; }
+  .tag { display: inline-block; margin-top: .35rem; font-size: .8rem; padding: .05rem .5rem; border-radius: 1rem; border: 1px solid var(--line); }
+  #bar { display: flex; height: .9rem; border-radius: .45rem; overflow: hidden; margin: .6rem 0 .5rem; }
+  #key { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; font-size: .9rem; }
+  #key i { display: inline-block; width: .75rem; height: .75rem; border-radius: .2rem; margin-right: .4rem; }
+  #time { margin-top: 1.25rem; }
+  footer { margin-top: 1.5rem; font-size: .9rem; }
+  @media (max-width: 760px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 </style>
+<main>
 <h1>Fashion recommender</h1>
-<p>Pick a customer number to get 12 products. Customers are anonymous rows from H&amp;M's public research dataset. Non-commercial demo.</p>
-<form id="f"><label>Customer<br><input id="c" type="number" min="0" value="7" required></label>
-<button>Recommend</button><button type="button" id="r">Random customer</button></form>
+<p class="soft">Chooses 12 products for each shopper from a catalogue of 105,542, using what they bought, product photos and text.</p>
+<form id="f"><label>Shopper number<input id="c" type="number" min="0" value="7" required></label>
+<button class="main">Recommend</button><button type="button" id="r">Random shopper</button></form>
 <p id="s" role="status"></p>
-<table hidden><thead><tr><th>#</th><th>Product</th><th>Article</th></tr></thead><tbody></tbody></table>
+<div class="cols alone" id="cols" hidden>
+  <section class="panel" id="who" hidden><h2 id="about"></h2><p class="soft" id="likes"></p><br><h2>Bought recently</h2><ul id="bought"></ul></section>
+  <div><section class="panel"><h2>12 picks</h2><ol id="picks"></ol></section>
+  <section class="panel" id="time"><h2 id="ms"></h2><div id="bar" aria-hidden="true"></div><div id="key"></div></section></div>
+</div>
+<footer class="soft"><p id="note"></p></footer>
+</main>
 <script>
 const $ = (q) => document.querySelector(q);
-let total = 1000;
-fetch("readyz").then(r => r.json()).then(j => { total = j.customers; $("#c").max = total - 1; });
+const STAGES = { user_vector: ["Read the shopper's history", "--a"], retrieve: ["Search 105,542 products", "--b"], rank: ["Rank the best 500", "--c"], rerank: ["Rerank the top 50", "--d"] };
+const COLOURS = { black: "#1b1b1d", white: "#fdfdfd", "off white": "#f3eee2", grey: "#8d8f94", silver: "#c3c6cb", blue: "#3465b4", turquoise: "#3bb3b0", green: "#3d7f4e",
+  "greenish khaki": "#6f6c4a", red: "#c22f35", pink: "#e58aa6", orange: "#e5813a", yellow: "#efc93d", beige: "#d6c2a1", "yellowish brown": "#94683a", brown: "#6f4a31", purple: "#7d55a5", gold: "#c9a54c", bronze: "#9a6b3f" };
+let total = 1000, invented = false;
+// "Alexion sweater (Light Pink Sweater)" -> name, colour and kind, using the longest colour name that fits
+function parse(text) {
+  const m = text.match(/^(.*) \(([^()]*)\)$/); if (!m) return { name: text, detail: "", css: "transparent" };
+  const d = m[2].toLowerCase(), tone = d.startsWith("light ") ? "white 45%" : d.startsWith("dark ") ? "black 45%" : "";
+  const rest = d.replace(/^(light|dark|other) /, ""), key = Object.keys(COLOURS).filter(k => rest.startsWith(k)).sort((a, b) => b.length - a.length)[0];
+  const base = COLOURS[key] || "repeating-linear-gradient(45deg,#bbb 0 6px,#ddd 6px 12px)";
+  return { name: m[1].replace(/\s*\(\d+\)\s*$/, ""), detail: m[2], css: key && tone ? `color-mix(in srgb, ${base}, ${tone})` : base };
+}
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
+async function json(url) { const r = await fetch(url); if (!r.ok) throw new Error("The service answered with status " + r.status); return r.json(); }
 async function go() {
   $("#s").textContent = "Loading…";
   try {
-    const r = await fetch("recommend/" + $("#c").value);
-    if (!r.ok) throw new Error("The service answered with status " + r.status);
-    const j = await r.json();
-    const st = Object.entries(j.stages_ms).map(([k, v]) => `${k.replace("_", " ")} ${v} ms`).join(", ");
-    $("#s").textContent = `Answered by the ${j.source} in ${j.latency_ms} ms (${st}).`;
-    $("tbody").replaceChildren(...j.items.map((x, i) => {
-      const tr = document.createElement("tr");
-      for (const v of [i + 1, x.name + (x.new_product ? " · new" : ""), x.article_id]) {
-        const td = document.createElement("td"); td.textContent = v; tr.append(td);
-      }
-      return tr;
+    const id = $("#c").value, who = invented ? await json("shopper/" + id) : null, j = await json("recommend/" + id);
+    const had = new Set(who?.recent.map(x => x.article_id)), designs = new Set(who?.recent.map(x => x.article_id.slice(0, 7)));
+    if (who) {
+      $("#about").textContent = `Shopper ${id}: age ${who.age}, ${who.style}`;
+      $("#likes").textContent = `${who.purchases} purchases. Often picks ${who.colours.join(", ")}.`;
+      $("#bought").replaceChildren(...who.recent.map(x => {
+        const p = parse(x.name), li = el("li"), dot = el("span", "dot"); dot.style.background = p.css;
+        li.append(dot, el("span", "", `${p.name}, ${p.detail.toLowerCase()}`), el("span", "soft", x.days_ago + " d ago")); return li;
+      }));
+    }
+    $("#picks").replaceChildren(...j.items.map(x => {
+      const p = parse(x.name), li = el("li"), sw = el("div", "swatch"), t = el("div", "text"); sw.style.background = p.css;
+      t.append(el("b", "", p.name), el("span", "soft", p.detail));
+      const tag = had.has(x.article_id) ? "Bought before" : designs.has(x.article_id.slice(0, 7)) ? "New colour" : x.new_product ? "New product" : "";
+      if (tag) t.append(el("br"), el("span", "tag", tag));
+      li.append(sw, t); return li;
     }));
-    $("table").hidden = false;
+    const st = Object.entries(j.stages_ms);
+    $("#ms").textContent = st.length ? `Answered in ${Math.round(j.latency_ms)} ms` : "Unknown shopper, so these are last week's best sellers";
+    $("#bar").replaceChildren(...st.map(([k, v]) => { const d = el("div"); d.style.cssText = `flex:${v};background:var(${STAGES[k][1]})`; return d; }));
+    $("#key").replaceChildren(...st.map(([k, v]) => { const d = el("span"), i = el("i"); i.style.background = `var(${STAGES[k][1]})`; d.append(i, `${STAGES[k][0]}: ${v.toFixed(1)} ms`); return d; }));
+    $("#who").hidden = !who; $("#cols").classList.toggle("alone", !who); $("#cols").hidden = false; $("#s").textContent = "";
   } catch (e) { $("#s").textContent = e.message; }
 }
 $("#f").onsubmit = (e) => { e.preventDefault(); go(); };
 $("#r").onclick = () => { $("#c").value = Math.floor(Math.random() * total); go(); };
+json("readyz").then(j => {
+  total = j.customers; invented = j.invented_customers; $("#c").max = total - 1;
+  $("#note").textContent = (invented ? "The shoppers are made up. " : "Shoppers are anonymous rows from the dataset. ")
+    + "The products and models come from H&M's public research dataset. Coloured tiles stand in for the photos, which can't be shared. Non-commercial demo.";
+  go();
+}).catch(e => { $("#s").textContent = e.message; });
 </script>
 </html>

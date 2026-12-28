@@ -2,6 +2,7 @@
 
     GET  /recommend/{customer}?k=12     real-time recommendations
     GET  /batch/{customer}              last nightly batch result, if one was loaded
+    GET  /shopper/{customer}            a made-up customer's profile, for the demo
     GET  /healthz, /readyz, /metrics
 
 Environment: MFR_BUNDLE (bundle root), REDIS_URL, KAFKA_BOOTSTRAP, RERANK_BUDGET_MS, ORT_THREADS,
@@ -144,6 +145,17 @@ def create_app(engine: Engine | None = None) -> FastAPI:
         return {"customer": customer, "created": str(b["created"]),
                 "items": [{"article_id": f"{int(s.article_id[i]):010d}", "name": s.display[i]} for i in b["items"][customer]]}
 
+    @app.get("/shopper/{customer}")
+    async def shopper(customer: int, request: Request):
+        """Who a made-up customer is and what they bought. Never available for real customers."""
+        s = request.app.state.engine.store
+        if s.shoppers is None or not 0 <= customer < len(s.shoppers):
+            raise HTTPException(404, "only made-up customers can be shown")
+        items, days = s.hist.last(np.array([customer]), 8)
+        return {**s.shoppers[customer], "purchases": int(s.hist.hi[customer] - s.hist.lo[customer]),
+                "recent": [{"article_id": f"{int(s.article_id[i - 1]):010d}", "name": s.display[i - 1], "days_ago": int(s.asof - d)}
+                           for i, d in zip(items[0][::-1], days[0][::-1], strict=True) if i > 0]}
+
     @app.get("/healthz")
     async def healthz():
         return {"status": "ok"}
@@ -151,7 +163,8 @@ def create_app(engine: Engine | None = None) -> FastAPI:
     @app.get("/readyz")
     async def readyz(request: Request):
         return {"status": "ready", "bundle": request.app.state.engine.meta["version"],
-                "customers": len(request.app.state.engine.store.customer_id)}
+                "customers": len(request.app.state.engine.store.customer_id),
+                "invented_customers": request.app.state.engine.store.shoppers is not None}
 
     @app.get("/metrics")
     async def metrics():

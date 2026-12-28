@@ -24,6 +24,8 @@ def main(out: Path, n_items: int = 600, n_cust: int = 1500, days: int = 734, see
         "perceived_colour_master_id": colour, "perceived_colour_master_name": [f"Colour {k}" for k in colour],
         "department_no": kind // 2, "section_no": kind // 3, "garment_group_no": kind // 4,
         "index_code": [("A", "B")[k % 2] for k in kind], "index_group_name": [("Women", "Men")[k % 2] for k in kind],
+        "index_name": [("Ladieswear", "Divided", "Menswear", "Sport", "Children Sizes 92-140")[k % 5] for k in kind],
+        "product_group_name": ["Garment Upper body"] * n_items,
         "detail_desc": ["A made-up product."] * n_items,
     }).write_parquet(out / "proc" / "articles.parquet")
     age = rng.integers(17, 75, n_cust).astype(float)
